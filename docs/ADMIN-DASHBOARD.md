@@ -21,7 +21,7 @@ URL: **`/Admin/Dashboard`** (role **Admin** only). Admins are redirected here af
 
 | Section | ViewModel property | Empty database |
 |---|---|---|
-| Profile block | `UserDisplayName`, `UserRoleLabel`, `UserAvatarUrl`, `UnreadNotifications` | "Admin / Administrator", no blue dot |
+| Profile block | `UserDisplayName`, `UserRoleLabel`, `UserAvatarUrl` (the bell has its own count, see [NOTIFICATIONS-SETTINGS.md](NOTIFICATIONS-SETTINGS.md)) | "Admin / Administrator", no red number |
 | Greeting | `Now` + `UserFirstName` | "Good evening, Admin!" (changes with time of day) |
 | Total Equipment | `TotalEquipment`, `EquipmentGrowthPercent` | `0 items`, `+0%` |
 | Currently Borrowed | `CurrentlyBorrowed`, `DueToday` | `0 items out`, `0 due today` |

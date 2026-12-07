@@ -7,14 +7,17 @@ using Microsoft.EntityFrameworkCore;
 
 namespace LabTrack.Services.Notifications;
 
-/// <summary>The logged-in user's own notifications: the bell, the Notifications page, opening and marking as read.</summary>
+/// <summary>
+/// The logged-in user's own notifications: the bell, the Notifications page, opening and marking as read.
+/// <c>forStudent</c>: a borrow request opens in the Student portal instead of the Admin / lab pages.
+/// </summary>
 public interface INotificationCenter
 {
-    Task<NotificationBellViewModel> GetBellAsync(string userId, CancellationToken ct = default);
-    Task<NotificationsPageViewModel> GetPageAsync(string userId, NotificationsQuery query, CancellationToken ct = default);
+    Task<NotificationBellViewModel> GetBellAsync(string userId, bool forStudent = false, int take = NotificationBellViewModel.Shown, CancellationToken ct = default);
+    Task<NotificationsPageViewModel> GetPageAsync(string userId, NotificationsQuery query, bool forStudent = false, CancellationToken ct = default);
 
     /// <summary>Marks it as read. Found = false when it isn't this user's; Link = the page to open (null = none).</summary>
-    Task<(bool Found, string? Link)> OpenAsync(string userId, int id, CancellationToken ct = default);
+    Task<(bool Found, string? Link)> OpenAsync(string userId, int id, bool forStudent = false, CancellationToken ct = default);
 
     /// <summary>Marks every unread notification as read; returns how many.</summary>
     Task<int> MarkAllReadAsync(string userId, CancellationToken ct = default);
@@ -41,23 +44,24 @@ public class NotificationCenter : INotificationCenter
 
     private sealed record NotificationItemRow(int Id, NotificationType Type, string Title, string Message, DateTime CreatedAt, bool IsRead, string? Link, int? RequestId)
     {
-        public NotificationItem ToItem() =>
-            new(Id, Type, Title, Message, LocalTime.FromUtc(CreatedAt), IsRead, NotificationLinks.Resolve(Link, RequestId));
+        public NotificationItem ToItem(bool forStudent) =>
+            new(Id, Type, Title, Message, LocalTime.FromUtc(CreatedAt), IsRead, NotificationLinks.Resolve(Link, RequestId, forStudent));
     }
 
-    public async Task<NotificationBellViewModel> GetBellAsync(string userId, CancellationToken ct = default)
+    public async Task<NotificationBellViewModel> GetBellAsync(string userId, bool forStudent = false, int take = NotificationBellViewModel.Shown,
+                                                              CancellationToken ct = default)
     {
-        var latest = await Rows(Mine(userId)).Take(NotificationBellViewModel.Shown).ToListAsync(ct);
+        var latest = await Rows(Mine(userId)).Take(take).ToListAsync(ct);
         return new NotificationBellViewModel
         {
             Unread = await Mine(userId).CountAsync(n => n.ReadAt == null, ct),
             Total = await Mine(userId).CountAsync(ct),
-            Latest = latest.Select(r => r.ToItem()).ToList(),
+            Latest = latest.Select(r => r.ToItem(forStudent)).ToList(),
             NowLocal = LocalTime.Now(_clock)
         };
     }
 
-    public async Task<NotificationsPageViewModel> GetPageAsync(string userId, NotificationsQuery query, CancellationToken ct = default)
+    public async Task<NotificationsPageViewModel> GetPageAsync(string userId, NotificationsQuery query, bool forStudent = false, CancellationToken ct = default)
     {
         if (!Enum.IsDefined(query.Filter)) query.Filter = NotificationFilter.All;
 
@@ -74,7 +78,7 @@ public class NotificationCenter : INotificationCenter
             Total = await Mine(userId).CountAsync(ct),
             Items = new PagedResult<NotificationItem>
             {
-                Items = rows.Select(r => r.ToItem()).ToList(),
+                Items = rows.Select(r => r.ToItem(forStudent)).ToList(),
                 Page = query.Page,
                 PageSize = PageSize,
                 TotalCount = count
@@ -83,7 +87,7 @@ public class NotificationCenter : INotificationCenter
         };
     }
 
-    public async Task<(bool Found, string? Link)> OpenAsync(string userId, int id, CancellationToken ct = default)
+    public async Task<(bool Found, string? Link)> OpenAsync(string userId, int id, bool forStudent = false, CancellationToken ct = default)
     {
         var note = await Mine(userId).FirstOrDefaultAsync(n => n.Id == id, ct);
         if (note is null) return (false, null);
@@ -93,7 +97,7 @@ public class NotificationCenter : INotificationCenter
             note.ReadAt = _clock.GetUtcNow().UtcDateTime;
             await _db.SaveChangesAsync(ct);
         }
-        return (true, NotificationLinks.Resolve(note.Link, note.BorrowRequestId));
+        return (true, NotificationLinks.Resolve(note.Link, note.BorrowRequestId, forStudent));
     }
 
     public async Task<int> MarkAllReadAsync(string userId, CancellationToken ct = default)
@@ -112,13 +116,15 @@ public class NotificationCenter : INotificationCenter
 public static class NotificationLinks
 {
     /// <summary>
-    /// The saved link if it is a page of this app ("/..."), otherwise the borrow request's page, otherwise null.
+    /// The saved link if it is a page of this app ("/..."), otherwise the borrow request's page
+    /// (in the Student portal for a student), otherwise null.
     /// "//other.site" and "/\other.site" are refused: browsers treat them as other websites.
     /// </summary>
-    public static string? Resolve(string? link, int? borrowRequestId)
+    public static string? Resolve(string? link, int? borrowRequestId, bool forStudent = false)
     {
         if (IsLocal(link)) return link;
-        return borrowRequestId is int id ? $"/BorrowRequests/Details/{id}" : null;
+        if (borrowRequestId is not int id) return null;
+        return forStudent ? $"/Student/Requests/{id}" : $"/BorrowRequests/Details/{id}";
     }
 
     public static bool IsLocal(string? link) =>

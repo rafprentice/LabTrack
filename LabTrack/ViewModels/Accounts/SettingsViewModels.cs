@@ -2,7 +2,17 @@ using System.ComponentModel.DataAnnotations;
 
 namespace LabTrack.ViewModels.Accounts;
 
-/// <summary>Settings > Account details. The Admin's email can't be changed here (it comes from configuration).</summary>
+public enum SettingsRole
+{
+    Admin,
+    Organization,
+    Student
+}
+
+/// <summary>
+/// Settings > Account details. The Admin's email can't be changed here (it comes from configuration).
+/// Students can't change their name here (the Admin can); they keep their course, year level, address and contact number up to date.
+/// </summary>
 public class AccountDetailsForm
 {
     [Required(ErrorMessage = "Enter a name.")]
@@ -18,6 +28,18 @@ public class AccountDetailsForm
     [StringLength(20)]
     [Display(Name = "Contact number")]
     public string? PhoneNumber { get; set; }
+
+    // ---- students only ----
+    [StringLength(100)]
+    [Display(Name = "Course / program")]
+    public string? Course { get; set; }
+
+    [Display(Name = "Year level")]
+    public int? YearLevel { get; set; }
+
+    [StringLength(200)]
+    [Display(Name = "Address")]
+    public string? Address { get; set; }
 
     /// <summary>Only needed to change the email (it is used to log in).</summary>
     [DataType(DataType.Password)]
@@ -48,11 +70,18 @@ public class ChangePasswordForm
 
 public class SettingsViewModel
 {
-    public bool IsAdmin { get; set; }
+    public SettingsRole Role { get; set; }
+    public bool IsAdmin => Role == SettingsRole.Admin;
+    public bool IsStudent => Role == SettingsRole.Student;
     public string RoleLabel { get; set; } = string.Empty;
     public string Email { get; set; } = string.Empty;
     public string? CharterCode { get; set; }
     public DateTime? RegisteredAtLocal { get; set; }
+
+    /// <summary>Students: set by the Admin, shown read-only.</summary>
+    public string? StudentId { get; set; }
+    public DateOnly? BirthDate { get; set; }
+    public int? Age { get; set; }
 
     /// <summary>Organization: the laboratories the Admin assigned to it.</summary>
     public IReadOnlyList<string> Laboratories { get; set; } = [];

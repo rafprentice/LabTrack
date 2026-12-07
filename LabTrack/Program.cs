@@ -7,6 +7,7 @@ using LabTrack.Services.Borrowing;
 using LabTrack.Services.Inventory;
 using LabTrack.Services.Notifications;
 using LabTrack.Services.Reports;
+using LabTrack.Services.Students;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 
@@ -64,6 +65,9 @@ builder.Services.AddHttpContextAccessor(); // Admin alerts know who did the chan
 builder.Services.AddScoped<IAdminAlerts, AdminAlerts>();
 builder.Services.AddScoped<INotificationCenter, NotificationCenter>();
 builder.Services.AddScoped<IAccountSettingsService, AccountSettingsService>();
+
+// ---------- Student portal (dashboard, my requests) ----------
+builder.Services.AddScoped<IStudentPortalService, StudentPortalService>();
 
 var app = builder.Build();
 

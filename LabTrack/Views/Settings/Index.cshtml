@@ -1,6 +1,7 @@
 @model LabTrack.ViewModels.Accounts.SettingsViewModel
 @using System.Globalization
 @using LabTrack.Helpers
+@using LabTrack.Services.Accounts
 @{
     Layout = "_PortalLayout";
     ViewData["Title"] = "Settings";
@@ -26,6 +27,10 @@
                 {
                     <span class="text-slate-300">·</span><span>Charter @Model.CharterCode</span>
                 }
+                @if (Model.IsStudent && Model.StudentId is not null)
+                {
+                    <span class="text-slate-300">·</span><span>ID @Model.StudentId</span>
+                }
                 @if (Model.RegisteredAtLocal is DateTime reg)
                 {
                     <span class="text-slate-300">·</span><span>Member since @reg.ToString("MMM yyyy", inv)</span>
@@ -48,16 +53,55 @@
                     <span class="flex size-10 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-royal">@Icons.Render("user", "size-5")</span>
                     <div>
                         <h2 id="details-title" class="text-base font-bold text-slate-900">Account details</h2>
-                        <p class="text-xs text-slate-500">@(Model.IsAdmin ? "Your name as it shows across LabTrack." : "Your organization's name, email and contact number. The Admin is told when they change.")</p>
+                        <p class="text-xs text-slate-500">@(Model.IsAdmin ? "Your name as it shows across LabTrack."
+                            : Model.IsStudent ? "Keep your course, year level and contact details up to date. The Admin is told when they change."
+                            : "Your organization's name, email and contact number. The Admin is told when they change.")</p>
                     </div>
                 </div>
 
                 <form method="post" asp-action="Details" class="mt-6 grid grid-cols-1 gap-5 md:grid-cols-2" novalidate>
-                    <div class="md:col-span-2">
-                        <label asp-for="Details.Name" class="lt-label">@(Model.IsAdmin ? "Display name" : "Organization name")</label>
-                        <input asp-for="Details.Name" class="lt-input" autocomplete="@(Model.IsAdmin ? "name" : "organization")" maxlength="150" />
-                        <span asp-validation-for="Details.Name"></span>
-                    </div>
+                    @if (Model.IsStudent)
+                    {
+                        <div>
+                            <label class="lt-label" for="student-name">Name</label>
+                            <input id="student-name" value="@Model.Details.Name" class="lt-input" disabled aria-describedby="student-fixed-hint" />
+                        </div>
+                        <div>
+                            <label class="lt-label" for="student-id">Student ID</label>
+                            <input id="student-id" value="@Model.StudentId" class="lt-input" disabled aria-describedby="student-fixed-hint" />
+                        </div>
+                        <p id="student-fixed-hint" class="lt-hint -mt-3 md:col-span-2">Your name, Student ID and birthday can only be corrected by the Admin.</p>
+
+                        <div>
+                            <label asp-for="Details.Course" class="lt-label"></label>
+                            <input asp-for="Details.Course" class="lt-input" maxlength="100" placeholder="e.g. BS Information Technology" />
+                            <span asp-validation-for="Details.Course"></span>
+                        </div>
+                        <div>
+                            <label asp-for="Details.YearLevel" class="lt-label"></label>
+                            <select asp-for="Details.YearLevel" class="lt-input">
+                                <option value="">Choose your year level</option>
+                                @for (var y = AccountRules.MinYearLevel; y <= AccountRules.MaxYearLevel; y++)
+                                {
+                                    <option value="@y">@AccountRules.YearLevelLabel(y)</option>
+                                }
+                            </select>
+                            <span asp-validation-for="Details.YearLevel"></span>
+                        </div>
+                        <div class="md:col-span-2">
+                            <label asp-for="Details.Address" class="lt-label"></label>
+                            <input asp-for="Details.Address" class="lt-input" maxlength="200" autocomplete="street-address" />
+                            <span asp-validation-for="Details.Address"></span>
+                        </div>
+                    }
+                    else
+                    {
+                        <div class="md:col-span-2">
+                            <label asp-for="Details.Name" class="lt-label">@(Model.IsAdmin ? "Display name" : "Organization name")</label>
+                            <input asp-for="Details.Name" class="lt-input" autocomplete="@(Model.IsAdmin ? "name" : "organization")" maxlength="150" />
+                            <span asp-validation-for="Details.Name"></span>
+                        </div>
+                    }
 
                     <div>
                         <label asp-for="Details.Email" class="lt-label">Email (used to log in)</label>
@@ -74,7 +118,7 @@
                     </div>
 
                     <div>
-                        <label asp-for="Details.PhoneNumber" class="lt-label">Contact number <span class="font-normal text-slate-400">(optional)</span></label>
+                        <label asp-for="Details.PhoneNumber" class="lt-label">Contact number @if (!Model.IsStudent) {<span class="font-normal text-slate-400">(optional)</span>}</label>
                         <input asp-for="Details.PhoneNumber" class="lt-input" autocomplete="tel" inputmode="tel" placeholder="0917 123 4567" />
                         <span asp-validation-for="Details.PhoneNumber"></span>
                     </div>
@@ -170,7 +214,9 @@
                 }
                 else
                 {
-                    <p class="mt-2 text-xs leading-relaxed text-slate-500">The bell tells you when items in your laboratories are overdue, when a reminder is sent for them, and about your account.</p>
+                    <p class="mt-2 text-xs leading-relaxed text-slate-500">@(Model.IsStudent
+                        ? "The bell tells you when to return what you borrowed, when something is overdue, and when a laboratory reminds you."
+                        : "The bell tells you when items in your laboratories are overdue, when a reminder is sent for them, and about your account.")</p>
                 }
                 <a asp-controller="Notifications" asp-action="Index" class="mt-4 inline-flex items-center gap-1.5 text-xs font-semibold text-royal hover:text-royal-dark">
                     Open notifications @Icons.Render("arrow-right", "size-3.5")
@@ -195,6 +241,21 @@
                         </div>
                     </dl>
                     <p class="mt-3 text-[11px] leading-relaxed text-slate-500">Set in <code>appsettings.json</code> under <code>"Borrowing"</code>. Restart the app after changing them.</p>
+                </section>
+            }
+            else if (Model.IsStudent)
+            {
+                <section class="lt-card p-6">
+                    <div class="flex items-center gap-2">
+                        @Icons.Render("user", "size-4 text-royal")
+                        <h2 class="text-sm font-bold text-slate-900">Your student record</h2>
+                    </div>
+                    <dl class="mt-3 space-y-2 text-sm">
+                        <div class="flex items-center justify-between gap-3"><dt class="text-slate-500">Student ID</dt><dd class="font-mono font-semibold text-slate-900">@(Model.StudentId ?? "—")</dd></div>
+                        <div class="flex items-center justify-between gap-3"><dt class="text-slate-500">Birthday</dt><dd class="font-semibold text-slate-900">@(Model.BirthDate?.ToString("MMM dd, yyyy", inv) ?? "—")</dd></div>
+                        <div class="flex items-center justify-between gap-3"><dt class="text-slate-500">Age</dt><dd class="font-semibold text-slate-900">@(Model.Age?.ToString() ?? "—")</dd></div>
+                    </dl>
+                    <p class="mt-3 text-[11px] leading-relaxed text-slate-500">Something wrong here? Ask the Admin to correct it.</p>
                 </section>
             }
             else

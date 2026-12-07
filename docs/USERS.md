@@ -20,7 +20,7 @@ organization name.
 
 | Account state | What happens at Log In |
 |---|---|
-| Active | logs in (Admin → Dashboard, Organization → Equipment, Student → their home page) |
+| Active | logs in (Admin → Dashboard, Organization → Equipment, Student → Student dashboard, see [STUDENT-PORTAL.md](STUDENT-PORTAL.md)) |
 | Pending (organization) | "Your organization account is waiting for the Admin's approval." |
 | Rejected | "Your registration was not approved." + the Admin's reason |
 | Deactivated | "This account has been deactivated." + the Admin's reason |

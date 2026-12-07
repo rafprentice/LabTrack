@@ -1,6 +1,7 @@
 using LabTrack.Models;
 using LabTrack.Services.Accounts;
 using LabTrack.Services.Notifications;
+using LabTrack.ViewModels.Accounts;
 
 namespace LabTrack.Tests;
 
@@ -68,6 +69,14 @@ public class NotificationRulesTests
     }
 
     [Fact]
+    public void Resolve_ForAStudent_OpensTheRequestInTheStudentPortal()
+    {
+        Assert.Equal("/Student/Requests/12", NotificationLinks.Resolve(null, 12, forStudent: true));
+        Assert.Equal("/BorrowRequests/Details/12", NotificationLinks.Resolve(null, 12, forStudent: false));
+        Assert.Equal("/Users/Details/abc", NotificationLinks.Resolve("/Users/Details/abc", 12, forStudent: true)); // a saved link still wins
+    }
+
+    [Fact]
     public void EveryKindOfNotification_HasItsOwnIcon()
     {
         foreach (var type in Enum.GetValues<NotificationType>())
@@ -81,7 +90,11 @@ public class NotificationRulesTests
 
     private static List<FieldError> Check(string? name = "Physics Society", string? email = "physics@labtrack.local", string? phone = null,
                                           bool isAdmin = false, bool emailChanged = false, string? password = null) =>
-        SettingsRules.ValidateDetails(name, email, phone, isAdmin, emailChanged, password).ToList();
+        SettingsRules.ValidateDetails(isAdmin ? SettingsRole.Admin : SettingsRole.Organization, name, email, phone, emailChanged, password).ToList();
+
+    private static List<FieldError> CheckStudent(string? course = "BS Information Technology", int? year = 3, string? address = "12 Rizal St., Manila",
+                                                 string? phone = "0917 123 4567", string? email = "ralph@labtrack.local") =>
+        SettingsRules.ValidateDetails(SettingsRole.Student, name: null, email, phone, emailChanged: false, currentPassword: null, course, year, address).ToList();
 
     [Fact]
     public void Details_Valid()
@@ -123,5 +136,17 @@ public class NotificationRulesTests
     {
         Assert.Empty(Check(phone: ""));
         Assert.Equal("PhoneNumber", Assert.Single(Check(phone: "12345")).Field);
+    }
+
+    [Fact]
+    public void Details_Student_NameIsNotEdited_ButCourseYearAddressAndPhoneAreRequired()
+    {
+        Assert.Empty(CheckStudent());
+        Assert.Equal("Course", Assert.Single(CheckStudent(course: " ")).Field);
+        Assert.Equal("YearLevel", Assert.Single(CheckStudent(year: null)).Field);
+        Assert.Equal("YearLevel", Assert.Single(CheckStudent(year: 6)).Field);
+        Assert.Equal("Address", Assert.Single(CheckStudent(address: "")).Field);
+        Assert.Equal("PhoneNumber", Assert.Single(CheckStudent(phone: "")).Field);
+        Assert.Equal("PhoneNumber", Assert.Single(CheckStudent(phone: "12345")).Field);
     }
 }

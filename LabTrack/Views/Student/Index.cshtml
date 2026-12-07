@@ -1,0 +1,326 @@
+@model LabTrack.ViewModels.Students.StudentDashboardViewModel
+@using System.Globalization
+@using LabTrack.Helpers
+@using LabTrack.Services.Borrowing
+@using LabTrack.Services.Notifications
+@using LabTrack.Services.Students
+@{
+    Layout = "_PortalLayout";
+    ViewData["Title"] = "Dashboard";
+    ViewData["ActiveNav"] = "StudentDashboard";
+
+    var inv = CultureInfo.InvariantCulture;
+    var now = Model.NowLocal;
+    var today = DateOnly.FromDateTime(now);
+    string Plural(int n, string one, string many) => n == 1 ? one : many;
+    var dueToday = Model.OutNow.Where(l => !l.IsOverdue).ToList();
+    var nextDue = dueToday.Select(l => (DateTime?)l.DueAtUtc).FirstOrDefault();
+    var profile = new[] { Model.Course, Model.YearLevel, Model.StudentId is null ? null : $"ID {Model.StudentId}" }.Where(x => !string.IsNullOrEmpty(x));
+}
+
+<div class="mx-auto max-w-[1400px] space-y-6">
+
+    @* ==================== HEADER ==================== *@
+    <section class="lt-card flex flex-col gap-5 p-6 md:flex-row md:items-center md:justify-between">
+        <div class="min-w-0">
+            <p class="text-xs font-semibold uppercase tracking-wider text-royal">@now.ToString("dddd, MMMM d, yyyy", inv)</p>
+            <h1 class="mt-1 text-2xl font-bold tracking-tight text-slate-900">@DisplayFormat.Greeting(now), @Model.FirstName!</h1>
+            <p class="mt-1 text-sm text-slate-500">@string.Join(" · ", profile)</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2 self-start md:self-auto">
+            <span class="inline-flex items-center gap-2 rounded-xl border border-blue-100 bg-blue-50 px-3.5 py-2 text-sm font-semibold text-royal">
+                @Icons.Render("clock", "size-4") Return by @Model.ReturnTimeLabel, same day
+            </span>
+            <a asp-action="Requests" class="lt-btn-secondary">@Icons.Render("clipboard", "size-4") My Requests</a>
+        </div>
+    </section>
+
+    @* ==================== OVERDUE ==================== *@
+    @if (Model.OverdueCount > 0)
+    {
+        <section class="flex flex-col gap-4 rounded-2xl border border-rose-200 bg-rose-50 p-5 text-rose-800 sm:flex-row sm:items-start" role="alert">
+            <span class="flex size-10 shrink-0 items-center justify-center rounded-xl bg-rose-600 text-white">@Icons.Render("alert-triangle", "size-5")</span>
+            <div class="min-w-0 flex-1">
+                <p class="font-bold">You have @Model.OverdueCount overdue @Plural(Model.OverdueCount, "request", "requests"). Please return @Plural(Model.OverdueCount, "it", "them") now.</p>
+                <ul class="mt-2 space-y-1.5 text-sm">
+                    @foreach (var l in Model.OutNow.Where(l => l.IsOverdue))
+                    {
+                        var dueLocal = LocalTime.FromUtc(l.DueAtUtc);
+                        <li>
+                            <a asp-action="Details" asp-route-id="@l.Id" class="font-mono font-semibold underline-offset-2 hover:underline">@l.ReferenceNo</a>:
+                            @ReturnRules.DescribeItems(l.Items) to <span class="font-semibold">@l.Laboratory</span>,
+                            due @dueLocal.ToString("h:mm tt", inv) on @dueLocal.ToString("MMM dd", inv)
+                            <span class="font-semibold">(overdue by @BorrowTimeline.LateBy(Model.NowUtc - l.DueAtUtc))</span>
+                        </li>
+                    }
+                </ul>
+            </div>
+        </section>
+    }
+
+    @* ==================== KPI CARDS ==================== *@
+    <section class="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-4" aria-label="Summary">
+        <article class="rounded-2xl bg-gradient-to-br from-blue-600 to-blue-800 p-5 text-white shadow-sm">
+            <div class="flex items-start justify-between">
+                <span class="flex size-10 items-center justify-center rounded-xl bg-white/15">@Icons.Render("package", "size-5")</span>
+                <span class="rounded-full bg-white/15 px-2.5 py-1 text-xs font-semibold">
+                    @(Model.OverdueCount > 0 ? $"{Model.OverdueCount} overdue" : nextDue is DateTime due ? ReturnRules.TimeLeft(due, Model.NowUtc) : "Nothing out")
+                </span>
+            </div>
+            <p class="mt-5 text-xs font-semibold uppercase tracking-wider text-blue-100">Borrowed Now</p>
+            <p class="mt-1 flex items-baseline gap-1.5">
+                <span class="text-3xl font-bold">@Model.UnitsOut.ToString("N0", inv)</span>
+                <span class="text-sm text-blue-100">@Plural(Model.UnitsOut, "unit", "units") in @Model.OutNow.Count @Plural(Model.OutNow.Count, "request", "requests")</span>
+            </p>
+        </article>
+
+        <article class="lt-card p-5">
+            <div class="flex items-start justify-between">
+                <span class="flex size-10 items-center justify-center rounded-xl bg-blue-50 text-royal">@Icons.Render("hourglass", "size-5")</span>
+                @if (Model.ReadyToPickUp > 0)
+                {
+                    <span class="rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700">@Model.ReadyToPickUp ready to pick up</span>
+                }
+                else
+                {
+                    <span class="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-600">@(Model.Pending > 0 ? "The lab decides" : "Nothing waiting")</span>
+                }
+            </div>
+            <p class="mt-5 text-xs font-semibold uppercase tracking-wider text-slate-500">Waiting for Approval</p>
+            <p class="mt-1 flex items-baseline gap-1.5">
+                <span class="text-3xl font-bold text-slate-900">@Model.Pending.ToString("N0", inv)</span>
+                <span class="text-sm text-slate-500">@Plural(Model.Pending, "request", "requests")</span>
+            </p>
+        </article>
+
+        <article class="lt-card p-5">
+            <div class="flex items-start justify-between">
+                <span class="flex size-10 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600">@Icons.Render("percent", "size-5")</span>
+                @if (Model.Returned == 0)
+                {
+                    <span class="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-600">No returns yet</span>
+                }
+                else
+                {
+                    <span class="rounded-full px-2.5 py-1 text-xs font-semibold @(Model.ReturnedOnTime == Model.Returned ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-700")">
+                        @Model.ReturnedOnTime of @Model.Returned @Plural(Model.Returned, "return", "returns")
+                    </span>
+                }
+            </div>
+            <p class="mt-5 text-xs font-semibold uppercase tracking-wider text-slate-500">On-Time Returns</p>
+            <p class="mt-1 flex items-baseline gap-1.5">
+                <span class="text-3xl font-bold text-slate-900">@(Model.OnTimePercent is int pct ? $"{pct}%" : "—")</span>
+                <span class="text-sm text-slate-500">@(Model.Returned == 0 ? "nothing returned yet" : "on time")</span>
+            </p>
+        </article>
+
+        <article class="lt-card p-5">
+            <div class="flex items-start justify-between">
+                <span class="flex size-10 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600">@Icons.Render("calendar", "size-5")</span>
+                <span class="rounded-full bg-indigo-50 px-2.5 py-1 text-xs font-semibold text-indigo-700">@Model.TermUnits.ToString("N0", inv) @Plural(Model.TermUnits, "unit", "units") borrowed</span>
+            </div>
+            <p class="mt-5 text-xs font-semibold uppercase tracking-wider text-slate-500" title="@Model.TermLabel">@Model.TermLabel.Split(", ")[0]</p>
+            <p class="mt-1 flex items-baseline gap-1.5">
+                <span class="text-3xl font-bold text-slate-900">@Model.TermRequests.ToString("N0", inv)</span>
+                <span class="text-sm text-slate-500">@Plural(Model.TermRequests, "request", "requests")</span>
+            </p>
+        </article>
+    </section>
+
+    @* ==================== LEFT: borrowed now, recent requests · RIGHT: notifications, rules ==================== *@
+    <section class="grid grid-cols-1 gap-6 xl:grid-cols-3">
+        <div class="space-y-6 xl:col-span-2">
+            <article class="lt-card overflow-hidden">
+                <div class="flex items-start justify-between gap-3 p-6 pb-4">
+                    <div>
+                        <h2 class="text-base font-bold text-slate-900">Borrowed Now</h2>
+                        <p class="text-xs text-slate-500">Return everything to its laboratory by @Model.ReturnTimeLabel on the day you borrowed it.</p>
+                    </div>
+                    <span class="flex size-9 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-royal">@Icons.Render("alarm", "size-4")</span>
+                </div>
+                @if (Model.OutNow.Count == 0)
+                {
+                    <div class="border-t border-slate-100 px-6 py-12 text-center">
+                        <span class="mx-auto flex size-12 items-center justify-center rounded-full bg-emerald-50 text-emerald-600">@Icons.Render("check-circle", "size-6")</span>
+                        <p class="mt-3 text-sm font-semibold text-slate-700">Nothing borrowed right now</p>
+                        <p class="mt-1 text-xs text-slate-500">Items you pick up from a laboratory show here with their deadline.</p>
+                    </div>
+                }
+                else
+                {
+                    <ul class="divide-y divide-slate-100 border-t border-slate-100">
+                        @foreach (var l in Model.OutNow)
+                        {
+                            var dueLocal = LocalTime.FromUtc(l.DueAtUtc);
+                            <li class="flex flex-col gap-4 px-6 py-4 sm:flex-row sm:items-center">
+                                <span class="flex size-11 shrink-0 items-center justify-center rounded-xl @(l.IsOverdue ? "bg-rose-50 text-rose-600" : "bg-amber-50 text-amber-600")">@Icons.Render("building", "size-5")</span>
+                                <div class="min-w-0 flex-1">
+                                    <p class="text-sm font-semibold text-slate-900">
+                                        @l.Laboratory
+                                        <a asp-action="Details" asp-route-id="@l.Id" class="ml-1 font-mono text-xs font-semibold text-royal hover:underline">@l.ReferenceNo</a>
+                                    </p>
+                                    <div class="mt-1.5 flex flex-wrap gap-1.5">
+                                        @foreach (var (name, qty) in l.Items)
+                                        {
+                                            <span class="rounded-lg bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-700">@name <span class="text-slate-400">×@qty</span></span>
+                                        }
+                                    </div>
+                                    <p class="mt-1.5 text-xs text-slate-400">
+                                        @(l.PickedUpLocal is DateTime picked ? $"Picked up {picked.ToString(DateOnly.FromDateTime(picked) == today ? "h:mm tt" : "MMM dd, h:mm tt", inv)}" : "Picked up")
+                                        @(l.LaboratoryLocation is null ? "" : $" · {l.LaboratoryLocation}")
+                                    </p>
+                                </div>
+                                <div class="shrink-0 text-left sm:text-right">
+                                    @if (l.IsOverdue)
+                                    {
+                                        <span class="inline-flex items-center gap-1 rounded-full bg-rose-50 px-2.5 py-1 text-xs font-bold text-rose-600">@Icons.Render("alert-triangle", "size-3.5") Overdue by @BorrowTimeline.LateBy(Model.NowUtc - l.DueAtUtc)</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2.5 py-1 text-xs font-bold text-amber-700">@Icons.Render("clock", "size-3.5") @ReturnRules.TimeLeft(l.DueAtUtc, Model.NowUtc)</span>
+                                    }
+                                    <p class="mt-1 text-xs text-slate-500">Due @dueLocal.ToString(DateOnly.FromDateTime(dueLocal) == today ? "h:mm tt 'today'" : "h:mm tt, MMM dd", inv)</p>
+                                </div>
+                            </li>
+                        }
+                    </ul>
+                }
+            </article>
+
+            <article class="lt-card overflow-hidden">
+                <div class="flex items-start justify-between gap-3 p-6 pb-4">
+                    <div>
+                        <h2 class="text-base font-bold text-slate-900">My Recent Requests</h2>
+                        <p class="text-xs text-slate-500">@Model.TotalRequests.ToString("N0", inv) @Plural(Model.TotalRequests, "request", "requests") in all. Newest first.</p>
+                    </div>
+                    <a asp-action="Requests" class="inline-flex shrink-0 items-center gap-1 text-sm font-semibold text-royal hover:text-royal-dark">View all @Icons.Render("arrow-right", "size-4")</a>
+                </div>
+                @if (Model.Recent.Count == 0)
+                {
+                    <div class="border-t border-slate-100 px-6 py-12 text-center">
+                        <span class="mx-auto flex size-12 items-center justify-center rounded-full bg-blue-50 text-royal">@Icons.Render("clipboard", "size-6")</span>
+                        <p class="mt-3 text-sm font-semibold text-slate-700">No requests yet</p>
+                        <p class="mt-1 text-xs text-slate-500">Your borrow requests and their status will show here.</p>
+                    </div>
+                }
+                else
+                {
+                    <div class="overflow-x-auto">
+                        <table class="w-full min-w-[560px] text-sm">
+                            <thead class="bg-slate-50">
+                                <tr class="text-left text-xs font-semibold uppercase tracking-wider text-slate-500">
+                                    <th class="py-3 pl-6 pr-4">Request</th>
+                                    <th class="px-4 py-3">Laboratory &amp; Items</th>
+                                    <th class="px-4 py-3">Status</th>
+                                    <th class="py-3 pl-4 pr-6 text-right">Action</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-slate-100">
+                                @foreach (var r in Model.Recent)
+                                {
+                                    var (badge, dot) = BorrowUi.StatusBadge(r.Status);
+                                    <tr class="align-top hover:bg-slate-50/60">
+                                        <td class="whitespace-nowrap py-3.5 pl-6 pr-4">
+                                            <a asp-action="Details" asp-route-id="@r.Id" class="font-mono text-sm font-semibold text-royal hover:text-royal-dark">@r.ReferenceNo</a>
+                                            <p class="text-xs text-slate-400">@r.BorrowDate.ToString(r.BorrowDate.Year == today.Year ? "MMM dd" : "MMM dd, yyyy", inv)</p>
+                                        </td>
+                                        <td class="px-4 py-3.5">
+                                            <p class="font-medium text-slate-800">@r.Laboratory</p>
+                                            <p class="text-xs text-slate-500">@r.ItemsText</p>
+                                        </td>
+                                        <td class="px-4 py-3.5">
+                                            <span class="inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-semibold @badge"><span class="size-1.5 rounded-full @dot"></span>@r.Status</span>
+                                            <p class="mt-1 text-xs @StudentRules.ToneText(r.ResultTone)">@r.ResultText</p>
+                                        </td>
+                                        <td class="py-3.5 pl-4 pr-6 text-right">
+                                            <a asp-action="Details" asp-route-id="@r.Id" class="inline-flex rounded-lg bg-slate-100 px-3.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-200">View</a>
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+            </article>
+        </div>
+
+        <div class="space-y-6">
+            <article class="lt-card overflow-hidden">
+                <div class="flex items-start justify-between gap-3 p-6 pb-4">
+                    <div>
+                        <h2 class="text-base font-bold text-slate-900">Notifications</h2>
+                        <p class="text-xs text-slate-500">@(Model.Notifications.Unread == 0 ? "You're all caught up." : $"{Model.Notifications.Unread} unread")</p>
+                    </div>
+                    <span class="flex size-9 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-royal">@Icons.Render("bell", "size-4")</span>
+                </div>
+                @if (Model.Notifications.Latest.Count == 0)
+                {
+                    <div class="border-t border-slate-100 px-6 py-10 text-center">
+                        <p class="text-sm font-semibold text-slate-700">No notifications yet</p>
+                        <p class="mt-1 text-xs text-slate-500">Return reminders and request updates show here.</p>
+                    </div>
+                }
+                else
+                {
+                    <ul class="divide-y divide-slate-100 border-t border-slate-100">
+                        @foreach (var n in Model.Notifications.Latest)
+                        {
+                            var (icon, tone) = NotificationLinks.Look(n.Type);
+                            <li>
+                                <form method="post" asp-controller="Notifications" asp-action="Open" asp-route-id="@n.Id">
+                                    <button type="submit" class="flex w-full items-start gap-3 px-6 py-3 text-left transition-colors hover:bg-slate-50 @(n.IsRead ? "" : "bg-blue-50/50")">
+                                        <span class="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-full ring-4 @BorrowUi.ToneCss(tone)">@Icons.Render(icon, "size-4")</span>
+                                        <span class="min-w-0 flex-1">
+                                            <span class="block truncate text-sm @(n.IsRead ? "font-medium text-slate-700" : "font-semibold text-slate-900")">@n.Title</span>
+                                            <span class="mt-0.5 line-clamp-2 block text-xs text-slate-500">@n.Message</span>
+                                            <span class="mt-1 block text-[11px] text-slate-400">@DisplayFormat.TimeAgo(n.AtLocal, now)</span>
+                                        </span>
+                                        @if (!n.IsRead)
+                                        {
+                                            <span class="mt-1.5 size-2 shrink-0 rounded-full bg-royal" aria-label="Unread"></span>
+                                        }
+                                    </button>
+                                </form>
+                            </li>
+                        }
+                    </ul>
+                }
+                <a asp-controller="Notifications" asp-action="Index" class="flex items-center justify-center gap-1.5 border-t border-slate-100 bg-slate-50/70 px-4 py-2.5 text-xs font-semibold text-royal hover:bg-slate-100">
+                    View all notifications @Icons.Render("arrow-right", "size-3.5")
+                </a>
+            </article>
+
+            <article class="lt-card p-6">
+                <div class="flex items-start justify-between gap-3">
+                    <div>
+                        <h2 class="text-base font-bold text-slate-900">Borrowing Rules</h2>
+                        <p class="text-xs text-slate-500">How borrowing works at the laboratories.</p>
+                    </div>
+                    <span class="flex size-9 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-royal">@Icons.Render("badge-check", "size-4")</span>
+                </div>
+                <ol class="mt-5 space-y-4 text-sm">
+                    <li class="flex gap-3">
+                        <span class="flex size-6 shrink-0 items-center justify-center rounded-full bg-royal text-xs font-bold text-white">1</span>
+                        <p class="text-slate-600"><span class="font-semibold text-slate-900">Same-day borrowing.</span> Items are borrowed and returned on the same day.</p>
+                    </li>
+                    <li class="flex gap-3">
+                        <span class="flex size-6 shrink-0 items-center justify-center rounded-full bg-royal text-xs font-bold text-white">2</span>
+                        <p class="text-slate-600"><span class="font-semibold text-slate-900">Return by @Model.ReturnTimeLabel.</span> LabTrack reminds you at @Model.ReminderTimeLabel if anything is still out.</p>
+                    </li>
+                    <li class="flex gap-3">
+                        <span class="flex size-6 shrink-0 items-center justify-center rounded-full bg-royal text-xs font-bold text-white">3</span>
+                        <p class="text-slate-600"><span class="font-semibold text-slate-900">Late returns are recorded.</span> Overdue items get a notice right after the deadline, and the laboratory can remind you again.</p>
+                    </li>
+                    <li class="flex gap-3">
+                        <span class="flex size-6 shrink-0 items-center justify-center rounded-full bg-royal text-xs font-bold text-white">4</span>
+                        <p class="text-slate-600"><span class="font-semibold text-slate-900">Each laboratory approves its own requests</span> and records when you pick items up and return them.</p>
+                    </li>
+                </ol>
+                <p class="mt-5 flex items-start gap-2 rounded-xl bg-blue-50 px-3.5 py-3 text-xs text-royal">
+                    @Icons.Render("package", "mt-px size-4 shrink-0")
+                    <span>Requesting equipment from this portal comes in the next LabTrack update.</span>
+                </p>
+            </article>
+        </div>
+    </section>
+</div>

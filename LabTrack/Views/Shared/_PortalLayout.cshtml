@@ -1,17 +1,19 @@
 @using LabTrack.Helpers
 @inject LabTrack.Services.IUserDirectory Directory
 @*
-    Portal layout for Admin and Organization pages: fixed blue sidebar + top bar + content.
+    Portal layout for the Admin, Organization and Student pages: fixed blue sidebar + top bar + content.
     The menu changes with the logged-in user's role.
     Pages can set:
       ViewData["Title"]                 page title
-      ViewData["ActiveNav"]             "Dashboard", "Equipment", "BorrowRequests", "Returns", "Users", "Reports", "Settings"
+      ViewData["ActiveNav"]             "Dashboard", "Equipment", "BorrowRequests", "Returns", "Users", "Reports", "Settings",
+                                        students: "StudentDashboard", "MyRequests"
       ViewData["UserDisplayName"]       optional; otherwise the logged-in user's name is used
     The bell (unread count + dropdown) is the NotificationBell view component.
 *@
 @{
     var activeNav = ViewData["ActiveNav"] as string ?? "Dashboard";
     var isAdmin = User.IsInRole("Admin");
+    var isStudent = !isAdmin && User.IsInRole("Student");
 
     var userName = ViewData["UserDisplayName"] as string;
     if (string.IsNullOrWhiteSpace(userName) && User.Identity?.IsAuthenticated == true)
@@ -19,9 +21,9 @@
         userName = await Directory.GetDisplayNameAsync(User);
     }
     var displayName = string.IsNullOrWhiteSpace(userName) ? "Admin" : userName;
-    var roleLabel = ViewData["UserRoleLabel"] as string ?? (isAdmin ? "Administrator" : "Organization");
+    var roleLabel = ViewData["UserRoleLabel"] as string ?? (isAdmin ? "Administrator" : isStudent ? "Student" : "Organization");
     var avatarUrl = ViewData["UserAvatarUrl"] as string;
-    var portalLabel = isAdmin ? "Admin Portal" : "Lab Portal";
+    var portalLabel = isAdmin ? "Admin Portal" : isStudent ? "Student Portal" : "Lab Portal";
 
     var mainNav = isAdmin
         ? new[]
@@ -32,6 +34,12 @@
             (Key: "Returns",        Label: "Returns & Overdue",  Icon: "undo",      Controller: "Returns",        Action: "Index"),
             (Key: "Users",          Label: "Users",              Icon: "users",     Controller: "Users",          Action: "Index"),
             (Key: "Reports",        Label: "Reports",            Icon: "chart",     Controller: "Reports",        Action: "Index"),
+        }
+        : isStudent
+        ? new[]
+        {
+            (Key: "StudentDashboard", Label: "Dashboard",        Icon: "dashboard", Controller: "Student",        Action: "Index"),
+            (Key: "MyRequests",     Label: "My Requests",        Icon: "clipboard", Controller: "Student",        Action: "Requests"),
         }
         : new[]
         {
@@ -130,15 +138,30 @@
                     @Icons.Render("menu", "size-5")
                 </button>
 
-                <!-- Search (full pill) -->
-                <div class="relative w-full max-w-md">
-                    <span class="pointer-events-none absolute inset-y-0 left-3.5 flex items-center text-slate-400">
-                        @Icons.Render("search", "size-4")
-                    </span>
-                    <input id="global-search" type="search" autocomplete="off"
-                           placeholder="Search equipment, requests, or users..."
-                           class="w-full rounded-full border border-slate-200 bg-slate-50 py-2 pl-10 pr-4 text-sm text-slate-700 placeholder:text-slate-400 focus:border-royal focus:bg-white focus:outline-none focus:ring-4 focus:ring-blue-100" />
-                </div>
+                <!-- Search (full pill). Students: searches their own requests. -->
+                @if (isStudent)
+                {
+                    <form method="get" asp-controller="Student" asp-action="Requests" class="relative w-full max-w-md" role="search">
+                        <span class="pointer-events-none absolute inset-y-0 left-3.5 flex items-center text-slate-400">
+                            @Icons.Render("search", "size-4")
+                        </span>
+                        <input name="search" type="search" autocomplete="off" aria-label="Search my requests"
+                               value="@(activeNav == "MyRequests" ? Context.Request.Query["search"].ToString() : "")"
+                               placeholder="Search my requests: BR number, item, lab..."
+                               class="w-full rounded-full border border-slate-200 bg-slate-50 py-2 pl-10 pr-4 text-sm text-slate-700 placeholder:text-slate-400 focus:border-royal focus:bg-white focus:outline-none focus:ring-4 focus:ring-blue-100" />
+                    </form>
+                }
+                else
+                {
+                    <div class="relative w-full max-w-md">
+                        <span class="pointer-events-none absolute inset-y-0 left-3.5 flex items-center text-slate-400">
+                            @Icons.Render("search", "size-4")
+                        </span>
+                        <input id="global-search" type="search" autocomplete="off"
+                               placeholder="Search equipment, requests, or users..."
+                               class="w-full rounded-full border border-slate-200 bg-slate-50 py-2 pl-10 pr-4 text-sm text-slate-700 placeholder:text-slate-400 focus:border-royal focus:bg-white focus:outline-none focus:ring-4 focus:ring-blue-100" />
+                    </div>
+                }
 
                 <div class="ml-auto flex items-center gap-3 sm:gap-5">
                     <!-- Notifications (bell + dropdown) -->

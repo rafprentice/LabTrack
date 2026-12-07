@@ -18,9 +18,10 @@ public sealed record SettingsResult(bool Succeeded, string? Message, IReadOnlyLi
 }
 
 /// <summary>
-/// Settings for the logged-in Admin or Organization: their own account details and password.
+/// Settings for the logged-in Admin, Organization or Student: their own account details and password.
 /// The Admin's email is fixed (configuration "SeedAdmin:Email"): if it changed, LabTrack would
 /// create the default Admin account again the next time it starts.
+/// A student's name, Student ID and birthday are changed by the Admin (Users > Edit).
 /// </summary>
 public interface IAccountSettingsService
 {
@@ -36,10 +37,12 @@ public class AccountSettingsService : IAccountSettingsService
     private readonly SignInManager<ApplicationUser> _signIn;
     private readonly IAdminAlerts _alerts;
     private readonly BorrowingOptions _borrowing;
+    private readonly TimeProvider _clock;
 
     public AccountSettingsService(ApplicationDbContext db, UserManager<ApplicationUser> users, SignInManager<ApplicationUser> signIn,
-                                  IAdminAlerts alerts, IOptions<BorrowingOptions> borrowing)
+                                  IAdminAlerts alerts, IOptions<BorrowingOptions> borrowing, TimeProvider clock)
     {
+        _clock = clock;
         _db = db;
         _users = users;
         _signIn = signIn;
@@ -47,23 +50,32 @@ public class AccountSettingsService : IAccountSettingsService
         _borrowing = borrowing.Value;
     }
 
+    private async Task<SettingsRole> RoleOfAsync(ApplicationUser user) =>
+        await _users.IsInRoleAsync(user, DbSeeder.AdminRole) ? SettingsRole.Admin
+        : await _users.IsInRoleAsync(user, DbSeeder.StudentRole) ? SettingsRole.Student
+        : SettingsRole.Organization;
+
     public async Task<SettingsViewModel?> GetAsync(string userId, CancellationToken ct = default)
     {
         var user = await _users.FindByIdAsync(userId);
         if (user is null) return null;
-        var isAdmin = await _users.IsInRoleAsync(user, DbSeeder.AdminRole);
+        var role = await RoleOfAsync(user);
+        var isAdmin = role == SettingsRole.Admin;
 
         var returnTime = _borrowing.ReturnTimeOfDay;
         var adminRoleId = await _db.Roles.Where(r => r.Name == DbSeeder.AdminRole).Select(r => r.Id).FirstOrDefaultAsync(ct);
 
         return new SettingsViewModel
         {
-            IsAdmin = isAdmin,
-            RoleLabel = isAdmin ? "Administrator" : "Organization",
+            Role = role,
+            RoleLabel = role switch { SettingsRole.Admin => "Administrator", SettingsRole.Student => "Student", _ => "Organization" },
             Email = user.Email ?? "",
             CharterCode = user.CharterCode,
             RegisteredAtLocal = user.RegisteredAt is DateTime reg ? LocalTime.FromUtc(reg) : null,
-            Laboratories = isAdmin
+            StudentId = user.StudentId,
+            BirthDate = user.BirthDate,
+            Age = user.BirthDate is DateOnly born ? AccountRules.Age(born, DateOnly.FromDateTime(LocalTime.Now(_clock))) : null,
+            Laboratories = role != SettingsRole.Organization
                 ? []
                 : await _db.Laboratories.Where(l => l.OrganizationId == userId).OrderBy(l => l.Name).Select(l => l.Name + " (" + l.Code + ")").ToListAsync(ct),
             ReturnTimeLabel = BorrowRules.FormatTime(returnTime),
@@ -73,7 +85,10 @@ public class AccountSettingsService : IAccountSettingsService
             {
                 Name = user.DisplayName,
                 Email = user.Email,
-                PhoneNumber = PhoneNumberFormat.Display(user.PhoneNumber)
+                PhoneNumber = PhoneNumberFormat.Display(user.PhoneNumber),
+                Course = user.Course,
+                YearLevel = user.YearLevel,
+                Address = user.Address
             }
         };
     }
@@ -82,16 +97,21 @@ public class AccountSettingsService : IAccountSettingsService
     {
         var user = await _users.FindByIdAsync(userId);
         if (user is null) return SettingsResult.Fail(new FieldError("", "Your account was not found. Log in again."));
-        var isAdmin = await _users.IsInRoleAsync(user, DbSeeder.AdminRole);
-        var isOrganization = !isAdmin && await _users.IsInRoleAsync(user, DbSeeder.OrganizationRole);
+        var role = await RoleOfAsync(user);
+        var isAdmin = role == SettingsRole.Admin;
+        var isStudent = role == SettingsRole.Student;
 
-        var name = AccountRules.Tidy(form.Name);
+        var name = isStudent ? user.DisplayName : AccountRules.Tidy(form.Name); // a student's name is changed by the Admin
         var email = isAdmin ? user.Email : form.Email?.Trim();
         var phone = PhoneNumberFormat.Normalize(form.PhoneNumber);
+        var course = isStudent ? AccountRules.Tidy(form.Course) : user.Course;
+        var yearLevel = isStudent ? form.YearLevel : user.YearLevel;
+        var address = isStudent ? AccountRules.Tidy(form.Address) : user.Address;
         var emailChanged = !string.Equals(email, user.Email, StringComparison.OrdinalIgnoreCase);
 
-        var errors = SettingsRules.ValidateDetails(name, email, form.PhoneNumber, isAdmin, emailChanged, form.CurrentPassword).ToList();
-        if (errors.Count == 0 && isOrganization)
+        var errors = SettingsRules.ValidateDetails(role, name, email, form.PhoneNumber, emailChanged, form.CurrentPassword,
+            course, yearLevel, address).ToList();
+        if (errors.Count == 0 && role == SettingsRole.Organization)
         {
             var upper = name!.ToUpperInvariant();
             if (await _db.Users.AnyAsync(u => u.Id != userId && u.CharterCode != null && u.DisplayName.ToUpper() == upper, ct))
@@ -108,12 +128,18 @@ public class AccountSettingsService : IAccountSettingsService
 
         var changes = AlertText.Changes(
             ("name", user.DisplayName, name),
+            ("course", user.Course, course),
+            ("year level", AccountRules.YearLevelLabel(user.YearLevel), AccountRules.YearLevelLabel(yearLevel)),
+            ("address", user.Address, address),
             ("email", user.Email, email),
             ("contact number", PhoneNumberFormat.Display(user.PhoneNumber), PhoneNumberFormat.Display(phone)));
         if (changes.Length == 0) return SettingsResult.Done("Nothing changed.");
 
         user.DisplayName = name!;
         user.PhoneNumber = phone;
+        user.Course = course;
+        user.YearLevel = yearLevel;
+        user.Address = address;
         if (emailChanged)
         {
             // The email is also the login name.
@@ -134,7 +160,7 @@ public class AccountSettingsService : IAccountSettingsService
         }
 
         await _alerts.NotifyAsync(NotificationType.AccountChange, "Account details changed",
-            who => $"{who} changed {(isAdmin ? "their" : "its")} account details: {changes}.", $"/Users/Details/{user.Id}", ct);
+            who => $"{who} changed {(role == SettingsRole.Organization ? "its" : "their")} account details: {changes}.", $"/Users/Details/{user.Id}", ct);
 
         return SettingsResult.Done(emailChanged ? "Saved. Use your new email the next time you log in." : "Your account details were saved.");
     }
@@ -161,15 +187,38 @@ public class AccountSettingsService : IAccountSettingsService
 /// <summary>Checks for Settings > Account details (no database code, unit tested).</summary>
 public static class SettingsRules
 {
-    public static IEnumerable<FieldError> ValidateDetails(string? name, string? email, string? phoneTyped, bool isAdmin,
-                                                          bool emailChanged, string? currentPassword)
+    public static IEnumerable<FieldError> ValidateDetails(SettingsRole role, string? name, string? email, string? phoneTyped,
+                                                          bool emailChanged, string? currentPassword,
+                                                          string? course = null, int? yearLevel = null, string? address = null)
     {
-        if (string.IsNullOrWhiteSpace(name))
-            yield return new(nameof(AccountDetailsForm.Name), "Enter a name.");
-        else if (name.Length > 150)
-            yield return new(nameof(AccountDetailsForm.Name), "Use at most 150 characters.");
+        if (role != SettingsRole.Student) // a student's name is shown, not edited
+        {
+            if (string.IsNullOrWhiteSpace(name))
+                yield return new(nameof(AccountDetailsForm.Name), "Enter a name.");
+            else if (name.Length > 150)
+                yield return new(nameof(AccountDetailsForm.Name), "Use at most 150 characters.");
+        }
 
-        if (!isAdmin)
+        if (role == SettingsRole.Student)
+        {
+            if (string.IsNullOrWhiteSpace(course))
+                yield return new(nameof(AccountDetailsForm.Course), "Enter your course or program.");
+            else if (course.Length > 100)
+                yield return new(nameof(AccountDetailsForm.Course), "Use 100 characters or fewer.");
+
+            if (yearLevel is not int year || year < AccountRules.MinYearLevel || year > AccountRules.MaxYearLevel)
+                yield return new(nameof(AccountDetailsForm.YearLevel), "Choose 1st to 5th year.");
+
+            if (string.IsNullOrWhiteSpace(address))
+                yield return new(nameof(AccountDetailsForm.Address), "Enter your address.");
+            else if (address.Length > 200)
+                yield return new(nameof(AccountDetailsForm.Address), "Use 200 characters or fewer.");
+
+            if (string.IsNullOrWhiteSpace(phoneTyped))
+                yield return new(nameof(AccountDetailsForm.PhoneNumber), "Enter your contact number.");
+        }
+
+        if (role != SettingsRole.Admin)
         {
             if (string.IsNullOrWhiteSpace(email))
                 yield return new(nameof(AccountDetailsForm.Email), "Enter your email.");

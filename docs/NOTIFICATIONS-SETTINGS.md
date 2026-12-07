@@ -2,7 +2,7 @@
 
 ## The bell
 
-The bell in the top bar of every Admin and Organization page shows how many notifications are unread. Click it to open the latest 8:
+The bell in the top bar of every Admin, Organization and Student page shows how many notifications are unread. Click it to open the latest 8:
 
 ![Notification bell](screenshots/notifications-bell.png)
 
@@ -35,21 +35,26 @@ Approving and rejecting **borrow requests** will notify the Admin too once the l
 
 Unchanged: the overdue notice for items in its laboratories, reminders the Admin sent for them, and account updates (e.g. "Your organization account was approved").
 
+### What notifies a Student
+
+Unchanged: "return by 9:00 PM" when items are picked up, the 8:00 PM reminder, the overdue notice, reminders sent by the laboratory or the Admin, and request updates. Opening one goes to the request in the Student portal (see [STUDENT-PORTAL.md](STUDENT-PORTAL.md)).
+
 ## Settings
 
 Page: **Settings** in the sidebar (`/Settings`), or click your name in the top bar. **Profile** was removed from the sidebar.
 
 ![Settings](screenshots/settings.png)
 
-| Part | Admin | Organization |
-|---|---|---|
-| Name | Display name | Organization name (must not match another organization) |
-| Email (used to log in) | Shown, can't be changed: it comes from configuration (`SeedAdmin:Email`); if it changed, LabTrack would create the default Admin again at the next start | Can be changed; needs the current password, and must not be used by another account |
-| Contact number | Optional | Optional |
-| Change password | Current password, new password (8+ characters with upper and lower case, a number and a symbol), confirm | same |
-| Side cards | What the bell tells you; the borrowing rules (return deadline and reminder time from `appsettings.json`, read only) | What the bell tells you; your laboratories and charter code (managed by the Admin) |
+| Part | Admin | Organization | Student |
+|---|---|---|---|
+| Name | Display name | Organization name (must not match another organization) | Shown; only the Admin can correct it (with the Student ID and birthday) |
+| Course, year level, address | — | — | Required |
+| Email (used to log in) | Shown, can't be changed: it comes from configuration (`SeedAdmin:Email`); if it changed, LabTrack would create the default Admin again at the next start | Can be changed; needs the current password, and must not be used by another account | same as Organization |
+| Contact number | Optional | Optional | Required |
+| Change password | Current password, new password (8+ characters with upper and lower case, a number and a symbol), confirm | same | same |
+| Side cards | What the bell tells you; the borrowing rules (return deadline and reminder time from `appsettings.json`, read only) | What the bell tells you; your laboratories and charter code (managed by the Admin) | What the bell tells you; your Student ID, birthday and age |
 
-After a new email or password, other devices are logged out and this one stays logged in. Changes to an organization's details notify the Admin.
+After a new email or password, other devices are logged out and this one stays logged in. Changes to an organization's or a student's details notify the Admin.
 
 ## Data
 

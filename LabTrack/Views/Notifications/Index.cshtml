@@ -28,7 +28,9 @@
             <p class="mt-1 max-w-2xl text-sm text-slate-500">
                 @(User.IsInRole("Admin")
                     ? "New sign-ups, account changes, equipment and laboratory changes, and reminders sent by the laboratories. Click one to open it."
-                    : "Overdue items in your laboratories, reminders and account updates. Click one to open it.")
+                    : User.IsInRole("Student")
+                        ? "Return deadlines, reminders, overdue notices and updates on your requests. Click one to open it."
+                        : "Overdue items in your laboratories, reminders and account updates. Click one to open it.")
             </p>
         </div>
         @if (Model.Unread > 0)

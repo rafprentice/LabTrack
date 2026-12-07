@@ -33,8 +33,10 @@ public class HomeController : Controller
             return RedirectToAction("Dashboard", "Admin");
         if (User.IsInRole(DbSeeder.OrganizationRole))
             return RedirectToAction("Index", "Equipment");
+        if (User.IsInRole(DbSeeder.StudentRole))
+            return RedirectToAction("Index", "Student");
 
-        // Students: a simple home page until the Student portal is built.
+        // An account without a role: a simple page asking them to contact the Admin.
         var user = await _users.GetUserAsync(User);
         if (user is null)
             return RedirectToPage("/Account/Login", new { area = "Identity" });

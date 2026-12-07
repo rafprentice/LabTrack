@@ -18,6 +18,9 @@ public interface IBorrowRequestService
 {
     Task<BorrowRequestIndexViewModel> GetIndexAsync(BorrowRequestQuery query, UserScope scope, CancellationToken ct = default);
     Task<BorrowRequestDetailsViewModel?> GetDetailsAsync(int id, UserScope scope, CancellationToken ct = default);
+
+    /// <summary>Student portal: a request of this borrower only (null for anyone else's).</summary>
+    Task<BorrowRequestDetailsViewModel?> GetDetailsForBorrowerAsync(int id, string borrowerId, CancellationToken ct = default);
     Task<byte[]> ExportCsvAsync(BorrowRequestQuery query, UserScope scope, CancellationToken ct = default);
 }
 
@@ -149,9 +152,15 @@ public class BorrowRequestService : IBorrowRequestService
 
     // ---------------------------------------------------------------- details
 
-    public async Task<BorrowRequestDetailsViewModel?> GetDetailsAsync(int id, UserScope scope, CancellationToken ct = default)
+    public Task<BorrowRequestDetailsViewModel?> GetDetailsAsync(int id, UserScope scope, CancellationToken ct = default) =>
+        DetailsAsync(RequestsFor(scope), id, ct);
+
+    public Task<BorrowRequestDetailsViewModel?> GetDetailsForBorrowerAsync(int id, string borrowerId, CancellationToken ct = default) =>
+        DetailsAsync(_db.BorrowRequests.Where(r => r.BorrowerId == borrowerId), id, ct);
+
+    private async Task<BorrowRequestDetailsViewModel?> DetailsAsync(IQueryable<BorrowRequest> source, int id, CancellationToken ct)
     {
-        var details = await RequestsFor(scope)
+        var details = await source
             .Where(r => r.Id == id)
             .Select(r => new BorrowRequestDetailsViewModel
             {

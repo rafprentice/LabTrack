@@ -6,8 +6,8 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace LabTrack.Controllers;
 
-/// <summary>Settings for the logged-in Admin or Organization: account details and password.</summary>
-[Authorize(Roles = "Admin,Organization")]
+/// <summary>Settings for the logged-in Admin, Organization or Student: account details and password.</summary>
+[Authorize(Roles = "Admin,Organization,Student")]
 public class SettingsController : Controller
 {
     private readonly IAccountSettingsService _settings;

@@ -175,5 +175,6 @@ More details: docs/BORROW-REQUESTS.md
 | Users, Log In, Register | [docs/USERS.md](docs/USERS.md) |
 | Reports & Analytics | [docs/REPORTS.md](docs/REPORTS.md) |
 | Notifications & Settings | [docs/NOTIFICATIONS-SETTINGS.md](docs/NOTIFICATIONS-SETTINGS.md) |
+| Student Portal | [docs/STUDENT-PORTAL.md](docs/STUDENT-PORTAL.md) |
 
 ![Returns & Overdue](docs/screenshots/returns-overdue.png)
