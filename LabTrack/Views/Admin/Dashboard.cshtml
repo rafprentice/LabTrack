@@ -1,0 +1,597 @@
+@model LabTrack.ViewModels.Admin.AdminDashboardViewModel
+@using System.Globalization
+@using LabTrack.Helpers
+@using LabTrack.ViewModels.Admin
+@{
+    Layout = "_AdminLayout";
+    ViewData["Title"] = "Admin Dashboard";
+    ViewData["ActiveNav"] = "Dashboard";
+    ViewData["UserDisplayName"] = Model.UserDisplayName;
+    ViewData["UserRoleLabel"] = Model.UserRoleLabel;
+    ViewData["UserAvatarUrl"] = Model.UserAvatarUrl;
+    ViewData["UnreadNotifications"] = Model.UnreadNotifications;
+
+    var inv = CultureInfo.InvariantCulture;
+    var trend = Model.BorrowTrend;
+    var isCurrentYear = trend.Year == Model.Now.Year;
+
+    // Highlighted bar: this month when viewing the current year, otherwise the busiest month.
+    int? selectedMonth = isCurrentYear ? Model.Now.Month : trend.PeakMonth;
+    var maxCount = trend.HasData ? trend.Counts.Max() : 0;
+
+    var years = Model.AvailableYears.Contains(trend.Year)
+        ? Model.AvailableYears
+        : Model.AvailableYears.Append(trend.Year).OrderByDescending(y => y).ToList();
+
+    var message = TempData["DashboardMessage"] as string;
+}
+
+@functions {
+    // ---------- URL helper: keeps the other table's filter/page when one changes ----------
+    private string DashUrl(AccountTypeFilter? borrow = null, int? borrowPage = null,
+                           AccountTypeFilter? reg = null, int? regPage = null)
+    {
+        var b = borrow ?? Model.BorrowFilter;
+        var bp = borrowPage ?? (borrow.HasValue ? 1 : Model.BorrowRequests.Page);
+        var r = reg ?? Model.RegistrationFilter;
+        var rp = regPage ?? (reg.HasValue ? 1 : Model.Registrations.Page);
+
+        return Url.Action("Dashboard", "Admin", new
+        {
+            year = Model.BorrowTrend.Year == Model.Now.Year ? (int?)null : Model.BorrowTrend.Year,
+            borrow = b == AccountTypeFilter.All ? null : b.ToString(),
+            borrowPage = bp > 1 ? bp : (int?)null,
+            reg = r == AccountTypeFilter.All ? null : r.ToString(),
+            regPage = rp > 1 ? rp : (int?)null
+        }) ?? "#";
+    }
+
+    // ---------- Pastel avatar colors (stable per name) ----------
+    private static readonly string[] Pastels =
+    {
+        "bg-blue-50 text-blue-700",
+        "bg-indigo-50 text-indigo-700",
+        "bg-sky-50 text-sky-700",
+        "bg-violet-50 text-violet-700"
+    };
+
+    private static string Pastel(string name) =>
+        Pastels[(name ?? string.Empty).Sum(c => c) % Pastels.Length];
+
+    // ---------- Status badges (leading dot) ----------
+    private static (string Css, string Dot) AccountBadge(AccountStatus s) => s switch
+    {
+        AccountStatus.Pending => ("bg-blue-50 text-blue-700", "bg-blue-600"),
+        AccountStatus.Active => ("bg-emerald-50 text-emerald-700", "bg-emerald-500"),
+        _ => ("bg-rose-50 text-rose-700", "bg-rose-500")
+    };
+
+    private static (string Css, string Dot) BorrowBadge(BorrowStatus s) => s switch
+    {
+        BorrowStatus.Pending => ("bg-blue-50 text-blue-700", "bg-blue-600"),
+        BorrowStatus.Approved => ("bg-indigo-50 text-indigo-700", "bg-indigo-500"),
+        BorrowStatus.Borrowed => ("bg-amber-50 text-amber-700", "bg-amber-500"),
+        BorrowStatus.Returned => ("bg-emerald-50 text-emerald-700", "bg-emerald-500"),
+        BorrowStatus.Overdue => ("bg-rose-50 text-rose-700", "bg-rose-500"),
+        _ => ("bg-slate-100 text-slate-600", "bg-slate-400") // Rejected, Cancelled
+    };
+
+    private static string Plural(int n, string one, string many) => n == 1 ? one : many;
+
+    // Shared Tailwind class strings
+    private const string Card = "rounded-2xl border border-slate-100 bg-white shadow-sm";
+    private const string Th = "px-5 py-3 text-left text-xs font-semibold uppercase tracking-wider text-slate-500";
+    private const string Td = "px-5 py-4 align-middle";
+    private const string SegBase = "rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-colors";
+    private const string SegOn = "bg-white text-slate-900 shadow-sm";
+    private const string SegOff = "text-slate-500 hover:text-slate-800";
+    private const string PageBtn = "inline-flex size-8 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-50";
+    private const string PageBtnOff = "inline-flex size-8 items-center justify-center rounded-lg border border-slate-100 bg-slate-50 text-slate-300 cursor-not-allowed";
+}
+
+<div class="mx-auto max-w-[1400px] space-y-6">
+
+    @* ---------- Result of Approve / Reject ---------- *@
+    @if (!string.IsNullOrEmpty(message))
+    {
+        <div class="flex items-center gap-3 rounded-2xl border border-blue-100 bg-blue-50 px-5 py-3 text-sm font-medium text-royal" role="status">
+            @Icons.Render("check-circle", "size-5 shrink-0")
+            <span>@message</span>
+        </div>
+    }
+
+    @* ==================== 2. WELCOME BANNER ==================== *@
+    <section class="@Card flex flex-col gap-5 p-6 md:flex-row md:items-center md:justify-between">
+        <div>
+            <div class="flex items-center gap-2">
+                <h1 class="text-2xl font-bold tracking-tight text-slate-900">
+                    @DisplayFormat.Greeting(Model.Now), @Model.UserFirstName!
+                </h1>
+                <span class="text-royal" title="Verified administrator">@Icons.Render("badge-check", "size-5")</span>
+            </div>
+            <p class="mt-1 max-w-xl text-sm text-slate-500">
+                Manage equipment, borrow requests and user accounts across all laboratories.
+            </p>
+        </div>
+        <div class="flex flex-wrap items-center gap-3">
+            <a id="export-summary" data-keep-year
+               href="@Url.Action("ExportSummary", "Admin", new { year = isCurrentYear ? (int?)null : trend.Year })"
+               class="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-sm font-semibold text-slate-700 transition-colors hover:bg-slate-100">
+                @Icons.Render("download", "size-4") Export Summary
+            </a>
+            <a asp-controller="Users" asp-action="Create"
+               class="inline-flex items-center gap-2 rounded-xl bg-royal px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-royal-dark">
+                @Icons.Render("user-plus", "size-4") Add User
+            </a>
+        </div>
+    </section>
+
+    @* ==================== 3. KPI CARDS ==================== *@
+    <section class="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-4" aria-label="Key metrics">
+
+        @* 1. Total Equipment (featured) *@
+        <article class="rounded-2xl bg-gradient-to-br from-blue-600 to-blue-800 p-5 text-white shadow-sm">
+            <div class="flex items-start justify-between">
+                <span class="flex size-10 items-center justify-center rounded-xl bg-white/15">
+                    @Icons.Render("microscope", "size-5")
+                </span>
+                <span class="inline-flex items-center gap-1 rounded-full bg-white/15 px-2.5 py-1 text-xs font-semibold">
+                    @Icons.Render(Model.EquipmentGrowthPercent < 0 ? "trending-down" : "trending-up", "size-3.5")
+                    @DisplayFormat.SignedPercent(Model.EquipmentGrowthPercent)
+                </span>
+            </div>
+            <p class="mt-5 text-xs font-semibold uppercase tracking-wider text-blue-100">Total Equipment</p>
+            <p class="mt-1 flex items-baseline gap-1.5">
+                <span class="text-3xl font-bold" data-kpi="total-equipment">@Model.TotalEquipment.ToString("N0", inv)</span>
+                <span class="text-sm text-blue-100">@Plural(Model.TotalEquipment, "item", "items")</span>
+            </p>
+        </article>
+
+        @* 2. Currently Borrowed *@
+        <article class="@Card p-5">
+            <div class="flex items-start justify-between">
+                <span class="flex size-10 items-center justify-center rounded-xl bg-blue-50 text-royal">
+                    @Icons.Render("arrows", "size-5")
+                </span>
+                <span class="rounded-full bg-blue-50 px-2.5 py-1 text-xs font-semibold text-royal">
+                    @Model.DueToday.ToString("N0", inv) due today
+                </span>
+            </div>
+            <p class="mt-5 text-xs font-semibold uppercase tracking-wider text-slate-500">Currently Borrowed</p>
+            <p class="mt-1 flex items-baseline gap-1.5">
+                <span class="text-3xl font-bold text-slate-900">@Model.CurrentlyBorrowed.ToString("N0", inv)</span>
+                <span class="text-sm text-slate-500">@Plural(Model.CurrentlyBorrowed, "item out", "items out")</span>
+            </p>
+        </article>
+
+        @* 3. Pending Requests (rose) *@
+        <article class="@Card p-5">
+            <div class="flex items-start justify-between">
+                <span class="flex size-10 items-center justify-center rounded-xl bg-rose-50 text-rose-600">
+                    @Icons.Render("hourglass", "size-5")
+                </span>
+                @if (Model.PendingRequests > 0)
+                {
+                    <span class="rounded-full bg-rose-50 px-2.5 py-1 text-xs font-semibold text-rose-600">Needs review</span>
+                }
+                else
+                {
+                    <span class="rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-600">All clear</span>
+                }
+            </div>
+            <p class="mt-5 text-xs font-semibold uppercase tracking-wider text-slate-500">Pending Requests</p>
+            <p class="mt-1 flex items-baseline gap-1.5">
+                <span class="text-3xl font-bold text-slate-900">@Model.PendingRequests.ToString("N0", inv)</span>
+                <span class="text-sm text-slate-500">@Plural(Model.PendingRequests, "request pending", "requests pending")</span>
+            </p>
+        </article>
+
+        @* 4. Overdue Returns *@
+        <article class="@Card p-5">
+            <div class="flex items-start justify-between">
+                <span class="flex size-10 items-center justify-center rounded-xl bg-blue-50 text-royal">
+                    @Icons.Render("alarm", "size-5")
+                </span>
+                <span class="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-600">
+                    @Model.DueThisWeek.ToString("N0", inv) due this week
+                </span>
+            </div>
+            <p class="mt-5 text-xs font-semibold uppercase tracking-wider text-slate-500">Overdue Returns</p>
+            <p class="mt-1 flex items-baseline gap-1.5">
+                <span class="text-3xl font-bold text-slate-900">@Model.OverdueReturns.ToString("N0", inv)</span>
+                <span class="text-sm text-slate-500">overdue</span>
+            </p>
+        </article>
+    </section>
+
+    @* ==================== 4. CHART (8) + ACTIVITY (4) ==================== *@
+    <section class="grid grid-cols-12 gap-5">
+
+        @* ----- Borrow Requests monthly bar chart ----- *@
+        <article class="@Card col-span-12 p-6 lg:col-span-8"
+                 id="trend-card"
+                 data-api="@Url.Content("~/api/admin/dashboard/borrow-trend")"
+                 data-current-year="@Model.Now.Year.ToString(inv)"
+                 data-current-month="@Model.Now.Month.ToString(inv)">
+            <div class="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                    <h2 class="text-base font-bold text-slate-900">Borrow Requests</h2>
+                    <p class="text-xs text-slate-500">Monthly borrowing trends across all laboratories</p>
+                </div>
+                <label class="flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 py-1.5 pl-3 pr-2 text-xs font-medium text-slate-500">
+                    Year:
+                    <select id="trend-year" class="cursor-pointer bg-transparent pr-1 text-sm font-bold text-royal focus:outline-none">
+                        @foreach (var y in years)
+                        {
+                            <option value="@y" selected="@(y == trend.Year)">@y</option>
+                        }
+                    </select>
+                </label>
+            </div>
+
+            <div class="mt-5 flex flex-wrap items-center justify-between gap-3 text-xs">
+                <p class="font-medium text-slate-500">
+                    Peak Month:
+                    <span id="trend-peak" class="font-semibold text-slate-700">
+                        @(trend.PeakMonth is int pm
+                            ? $"{DisplayFormat.MonthShort(pm)} ({trend.PeakCount.ToString("N0", inv)} {Plural(trend.PeakCount, "request", "requests")})"
+                            : "—")
+                    </span>
+                </p>
+                <div class="flex items-center gap-4 text-slate-500">
+                    <span class="flex items-center gap-1.5"><span class="size-2.5 rounded-sm bg-blue-100"></span>Past</span>
+                    <span class="flex items-center gap-1.5"><span class="size-2.5 rounded-sm bg-royal"></span>Current</span>
+                </div>
+            </div>
+
+            @* Bars. Empty months keep a small h-2 baseline so the chart never collapses. *@
+            <div class="relative mt-2 h-64 pt-9">
+                <div class="pointer-events-none absolute inset-x-0 bottom-0 top-9 flex flex-col justify-between" aria-hidden="true">
+                    <div class="border-t border-dashed border-slate-100"></div>
+                    <div class="border-t border-dashed border-slate-100"></div>
+                    <div class="border-t border-dashed border-slate-100"></div>
+                    <div class="border-t border-slate-200"></div>
+                </div>
+                <div class="relative flex h-full items-end gap-1.5 sm:gap-3" id="trend-bars">
+                    @for (var m = 1; m <= 12; m++)
+                    {
+                        var count = trend.Counts[m - 1];
+                        var pct = maxCount > 0 ? count * 100.0 / maxCount : 0;
+                        var isSelected = selectedMonth == m;
+                        var showTip = isSelected && trend.HasData;
+                        <div class="flex h-full flex-1 items-end justify-center">
+                            <button type="button" data-bar data-month="@m"
+                                    class="group relative w-full max-w-11 cursor-pointer rounded-t-lg transition-all duration-300 @(isSelected ? "bg-royal" : "bg-blue-100 hover:bg-blue-200")"
+                                    style="height: max(0.5rem, @pct.ToString("0.##", inv)%)"
+                                    aria-label="@DisplayFormat.MonthShort(m): @count @Plural(count, "request", "requests")">
+                                <span data-tip
+                                      class="pointer-events-none absolute -top-8 left-1/2 z-10 -translate-x-1/2 whitespace-nowrap rounded-md bg-slate-900 px-2 py-1 text-xs font-semibold text-white transition-opacity @(showTip ? "opacity-100" : "opacity-0 group-hover:opacity-100")">
+                                    @count.ToString("N0", inv) @Plural(count, "request", "requests")
+                                </span>
+                            </button>
+                        </div>
+                    }
+                </div>
+            </div>
+            <div class="mt-2 flex gap-1.5 sm:gap-3" id="trend-labels">
+                @for (var m = 1; m <= 12; m++)
+                {
+                    <span data-label data-month="@m"
+                          class="flex-1 text-center text-[11px] sm:text-xs @(selectedMonth == m ? "font-bold text-royal" : "text-slate-400")">
+                        @DisplayFormat.MonthShort(m)
+                    </span>
+                }
+            </div>
+        </article>
+
+        @* ----- Recent Activity timeline ----- *@
+        <article class="@Card col-span-12 flex flex-col p-6 lg:col-span-4">
+            <div class="flex items-center justify-between">
+                <h2 class="text-base font-bold text-slate-900">Recent Activity</h2>
+                <span class="text-slate-400" title="Latest system activity">@Icons.Render("history", "size-5")</span>
+            </div>
+
+            @if (Model.RecentActivity.Count == 0)
+            {
+                <div class="flex flex-1 flex-col items-center justify-center py-10 text-center">
+                    <span class="flex size-12 items-center justify-center rounded-full bg-slate-50 text-slate-400">
+                        @Icons.Render("inbox", "size-6")
+                    </span>
+                    <p class="mt-3 text-sm font-medium text-slate-500">No recent activity yet.</p>
+                </div>
+            }
+            else
+            {
+                <ol class="mt-5 flex-1 space-y-4">
+                    @foreach (var a in Model.RecentActivity)
+                    {
+                        <li class="flex gap-3">
+                            <span class="flex size-9 shrink-0 items-center justify-center rounded-full text-xs font-bold @Pastel(a.ActorName)">
+                                @a.ActorInitials
+                            </span>
+                            <div class="min-w-0 text-sm leading-snug">
+                                <p class="text-slate-600">
+                                    <span class="font-semibold text-slate-900">@a.ActorName</span>
+                                    @a.ActionText
+                                    <span class="font-semibold text-royal">@a.TargetText</span>
+                                    @a.TrailingText
+                                </p>
+                                <p class="mt-0.5 text-xs text-slate-400">@DisplayFormat.TimeAgo(a.OccurredAt, Model.Now)</p>
+                            </div>
+                        </li>
+                    }
+                </ol>
+            }
+
+            <div class="mt-4 border-t border-slate-100 pt-4 text-center">
+                <a asp-controller="Reports" asp-action="AuditLogs"
+                   class="inline-flex items-center gap-1.5 text-sm font-semibold text-royal hover:text-royal-dark">
+                    View all audit logs @Icons.Render("arrow-right", "size-4")
+                </a>
+            </div>
+        </article>
+    </section>
+
+    @* ==================== RECENT BORROW REQUESTS (LabTrack addition) ==================== *@
+    <section class="@Card overflow-hidden" data-searchable-table>
+        <div class="flex flex-col gap-4 p-6 md:flex-row md:items-center md:justify-between">
+            <div>
+                <h2 class="text-base font-bold text-slate-900">Recent Borrow Requests</h2>
+                <p class="text-xs text-slate-500">Monitor equipment requests across all laboratories. Each lab approves its own requests.</p>
+            </div>
+            <nav class="inline-flex self-start rounded-xl bg-slate-100 p-1 md:self-auto" aria-label="Filter borrow requests">
+                @foreach (var f in Enum.GetValues<AccountTypeFilter>())
+                {
+                    <a href="@DashUrl(borrow: f)" data-keep-year
+                       class="@SegBase @(Model.BorrowFilter == f ? SegOn : SegOff)"
+                       aria-current="@(Model.BorrowFilter == f ? "true" : null)">@f</a>
+                }
+            </nav>
+        </div>
+
+        <div class="overflow-x-auto">
+            <table class="w-full text-sm @(Model.BorrowRequests.Items.Count > 0 ? "min-w-[960px]" : "hidden sm:table")">
+                <thead class="bg-slate-50">
+                    <tr>
+                        <th class="@Th">Borrower</th>
+                        <th class="@Th">Type</th>
+                        <th class="@Th">Equipment</th>
+                        <th class="@Th">Laboratory</th>
+                        <th class="@Th">Borrow / Due</th>
+                        <th class="@Th">Status</th>
+                        <th class="@Th text-right">Action</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100">
+                    @foreach (var r in Model.BorrowRequests.Items)
+                    {
+                        var badge = BorrowBadge(r.Status);
+                        var isOrg = r.BorrowerType == AccountType.Organization;
+                        <tr class="hover:bg-slate-50/60">
+                            <td class="@Td">
+                                <div class="flex items-center gap-3">
+                                    @if (isOrg)
+                                    {
+                                        <span class="flex size-9 shrink-0 items-center justify-center rounded-full bg-royal text-white">@Icons.Render("building", "size-4")</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="flex size-9 shrink-0 items-center justify-center rounded-full text-xs font-bold @Pastel(r.BorrowerName)">@r.BorrowerInitials</span>
+                                    }
+                                    <div class="min-w-0">
+                                        <p class="font-semibold text-slate-900">@r.BorrowerName</p>
+                                        <p class="whitespace-nowrap text-xs text-slate-400">@(isOrg ? $"Charter #{r.BorrowerCode}" : $"ID: {r.BorrowerCode}")</p>
+                                    </div>
+                                </div>
+                            </td>
+                            <td class="@Td">
+                                <span class="rounded-full px-2.5 py-1 text-xs font-semibold @(isOrg ? "bg-blue-100 text-blue-800" : "bg-blue-50 text-blue-700")">
+                                    @(isOrg ? "Organization" : "Student")
+                                </span>
+                            </td>
+                            <td class="@Td">
+                                <p class="font-medium text-slate-800">
+                                    @r.FirstItemName
+                                    @if (r.ItemCount > 1)
+                                    {
+                                        <span class="whitespace-nowrap text-xs font-normal text-slate-400">+@(r.ItemCount - 1) more</span>
+                                    }
+                                </p>
+                                <p class="text-xs text-slate-400">@r.ReferenceNo</p>
+                            </td>
+                            <td class="@Td whitespace-nowrap text-slate-600">@r.LaboratoryName</td>
+                            <td class="@Td whitespace-nowrap">
+                                <p class="text-slate-700">@DisplayFormat.Date(r.BorrowDate)</p>
+                                <p class="text-xs @(r.Status == BorrowStatus.Overdue ? "font-semibold text-rose-600" : "text-slate-400")">Due @DisplayFormat.Date(r.DueDate)</p>
+                            </td>
+                            <td class="@Td">
+                                <span class="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold @badge.Css">
+                                    <span class="size-1.5 rounded-full @badge.Dot"></span>@r.Status
+                                </span>
+                            </td>
+                            <td class="@Td text-right">
+                                <a asp-controller="BorrowRequests" asp-action="Details" asp-route-id="@r.Id"
+                                   class="inline-flex rounded-lg bg-slate-100 px-3.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-200">View</a>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+
+        @if (Model.BorrowRequests.Items.Count == 0)
+        {
+            @* Outside the scrolling table so it stays centered on phones *@
+            <div class="px-6 py-14 text-center">
+                <span class="mx-auto flex size-12 items-center justify-center rounded-full bg-slate-50 text-slate-400">
+                    @Icons.Render("clipboard", "size-6")
+                </span>
+                <p class="mx-auto mt-3 max-w-sm text-sm text-slate-500">
+                    No borrow requests found yet. Requests from students and organizations will appear here.
+                </p>
+            </div>
+        }
+
+        <div class="flex flex-col gap-3 border-t border-slate-100 bg-slate-50/60 px-6 py-3 text-xs text-slate-500 sm:flex-row sm:items-center sm:justify-between">
+            <p>
+                Showing @Model.BorrowRequests.Items.Count.ToString("N0", inv) of
+                @Model.BorrowRequests.TotalCount.ToString("N0", inv) total requests
+            </p>
+            <div class="flex items-center gap-2">
+                @if (Model.BorrowRequests.HasPrevious)
+                {
+                    <a href="@DashUrl(borrowPage: Model.BorrowRequests.Page - 1)" data-keep-year class="@PageBtn" aria-label="Previous page">@Icons.Render("chevron-left", "size-4")</a>
+                }
+                else
+                {
+                    <span class="@PageBtnOff" aria-hidden="true">@Icons.Render("chevron-left", "size-4")</span>
+                }
+                <span class="px-2 font-semibold text-slate-700">Page @Model.BorrowRequests.Page of @Model.BorrowRequests.TotalPages</span>
+                @if (Model.BorrowRequests.HasNext)
+                {
+                    <a href="@DashUrl(borrowPage: Model.BorrowRequests.Page + 1)" data-keep-year class="@PageBtn" aria-label="Next page">@Icons.Render("chevron-right", "size-4")</a>
+                }
+                else
+                {
+                    <span class="@PageBtnOff" aria-hidden="true">@Icons.Render("chevron-right", "size-4")</span>
+                }
+            </div>
+        </div>
+    </section>
+
+    @* ==================== 5. RECENT REGISTRATIONS ==================== *@
+    <section class="@Card overflow-hidden" data-searchable-table>
+        <div class="flex flex-col gap-4 p-6 md:flex-row md:items-center md:justify-between">
+            <div>
+                <h2 class="text-base font-bold text-slate-900">Recent Registrations</h2>
+                <p class="text-xs text-slate-500">Review, approve, and verify new users joining the campus network</p>
+            </div>
+            <nav class="inline-flex self-start rounded-xl bg-slate-100 p-1 md:self-auto" aria-label="Filter registrations">
+                @foreach (var f in Enum.GetValues<AccountTypeFilter>())
+                {
+                    <a href="@DashUrl(reg: f)" data-keep-year
+                       class="@SegBase @(Model.RegistrationFilter == f ? SegOn : SegOff)"
+                       aria-current="@(Model.RegistrationFilter == f ? "true" : null)">@f</a>
+                }
+            </nav>
+        </div>
+
+        <div class="overflow-x-auto">
+            <table class="w-full text-sm @(Model.Registrations.Items.Count > 0 ? "min-w-[860px]" : "hidden sm:table")">
+                <thead class="bg-slate-50">
+                    <tr>
+                        <th class="@Th">Name</th>
+                        <th class="@Th">Type</th>
+                        <th class="@Th">Email</th>
+                        <th class="@Th">Date Registered</th>
+                        <th class="@Th">Status</th>
+                        <th class="@Th text-right">Action</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100">
+                    @foreach (var u in Model.Registrations.Items)
+                    {
+                        var badge = AccountBadge(u.Status);
+                        var isOrg = u.Type == AccountType.Organization;
+                        <tr class="hover:bg-slate-50/60">
+                            <td class="@Td">
+                                <div class="flex items-center gap-3">
+                                    @if (isOrg)
+                                    {
+                                        <span class="flex size-9 shrink-0 items-center justify-center rounded-full bg-royal text-white">@Icons.Render("building", "size-4")</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="flex size-9 shrink-0 items-center justify-center rounded-full text-xs font-bold @Pastel(u.Name)">@u.Initials</span>
+                                    }
+                                    <div class="min-w-0">
+                                        <p class="font-semibold text-slate-900">@u.Name</p>
+                                        <p class="whitespace-nowrap text-xs text-slate-400">@(isOrg ? $"Charter #{u.Code}" : $"ID: {u.Code}")</p>
+                                    </div>
+                                </div>
+                            </td>
+                            <td class="@Td">
+                                <span class="rounded-full px-2.5 py-1 text-xs font-semibold @(isOrg ? "bg-blue-100 text-blue-800" : "bg-blue-50 text-blue-700")">
+                                    @(isOrg ? "Organization" : "Student")
+                                </span>
+                            </td>
+                            <td class="@Td text-slate-500">@u.Email</td>
+                            <td class="@Td whitespace-nowrap text-slate-600">@DisplayFormat.Date(u.RegisteredAt)</td>
+                            <td class="@Td">
+                                <span class="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold @badge.Css">
+                                    <span class="size-1.5 rounded-full @badge.Dot"></span>@u.Status
+                                </span>
+                            </td>
+                            <td class="@Td">
+                                <div class="flex justify-end gap-2">
+                                    @if (u.Status == AccountStatus.Pending)
+                                    {
+                                        <form asp-action="ApproveRegistration" asp-controller="Admin" method="post">
+                                            <input type="hidden" name="id" value="@u.UserId" />
+                                            <partial name="_DashboardStateFields" model="Model" />
+                                            <button type="submit" class="rounded-lg bg-blue-50 px-3.5 py-1.5 text-xs font-semibold text-royal hover:bg-blue-100">Approve</button>
+                                        </form>
+                                        <form asp-action="RejectRegistration" asp-controller="Admin" method="post"
+                                              data-confirm="Reject @u.Name's registration?">
+                                            <input type="hidden" name="id" value="@u.UserId" />
+                                            <partial name="_DashboardStateFields" model="Model" />
+                                            <button type="submit" class="rounded-lg bg-rose-50 px-3.5 py-1.5 text-xs font-semibold text-rose-600 hover:bg-rose-100">Reject</button>
+                                        </form>
+                                    }
+                                    else
+                                    {
+                                        <a asp-controller="Users" asp-action="Details" asp-route-id="@u.UserId"
+                                           class="inline-flex rounded-lg bg-slate-100 px-3.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-200">View</a>
+                                    }
+                                </div>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+
+        @if (Model.Registrations.Items.Count == 0)
+        {
+            @* Outside the scrolling table so it stays centered on phones *@
+            <div class="px-6 py-14 text-center">
+                <span class="mx-auto flex size-12 items-center justify-center rounded-full bg-slate-50 text-slate-400">
+                    @Icons.Render("users", "size-6")
+                </span>
+                <p class="mx-auto mt-3 max-w-sm text-sm text-slate-500">
+                    No registrations found yet. New student and organization sign-ups will appear here.
+                </p>
+            </div>
+        }
+
+        <div class="flex flex-col gap-3 border-t border-slate-100 bg-slate-50/60 px-6 py-3 text-xs text-slate-500 sm:flex-row sm:items-center sm:justify-between">
+            <p>
+                Showing @Model.Registrations.Items.Count.ToString("N0", inv) of
+                @Model.Registrations.TotalCount.ToString("N0", inv) total registrations
+            </p>
+            <div class="flex items-center gap-2">
+                @if (Model.Registrations.HasPrevious)
+                {
+                    <a href="@DashUrl(regPage: Model.Registrations.Page - 1)" data-keep-year class="@PageBtn" aria-label="Previous page">@Icons.Render("chevron-left", "size-4")</a>
+                }
+                else
+                {
+                    <span class="@PageBtnOff" aria-hidden="true">@Icons.Render("chevron-left", "size-4")</span>
+                }
+                <span class="px-2 font-semibold text-slate-700">Page @Model.Registrations.Page of @Model.Registrations.TotalPages</span>
+                @if (Model.Registrations.HasNext)
+                {
+                    <a href="@DashUrl(regPage: Model.Registrations.Page + 1)" data-keep-year class="@PageBtn" aria-label="Next page">@Icons.Render("chevron-right", "size-4")</a>
+                }
+                else
+                {
+                    <span class="@PageBtnOff" aria-hidden="true">@Icons.Render("chevron-right", "size-4")</span>
+                }
+            </div>
+        </div>
+    </section>
+</div>
+
+@section Scripts {
+    <script src="~/js/admin-dashboard.js" asp-append-version="true"></script>
+}

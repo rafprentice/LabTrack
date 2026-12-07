@@ -1,0 +1,59 @@
+/* ==========================================================
+   LabTrack - Tailwind CSS input file
+   Build:  npm run css:build   (or  npm run css:watch  while coding)
+   Output: wwwroot/css/labtrack.css  (this is the file the layout loads)
+
+   The compiled CSS is committed to the repo, so the app works
+   offline during the defense without running any build step.
+   Re-run the build only when you add NEW Tailwind classes.
+   ========================================================== */
+
+/* source(none) = only scan the folders listed below (skip bin/obj/node_modules) */
+@import "tailwindcss" source(none);
+
+@source "../Views";
+@source "../wwwroot/js";
+
+/* ---------- Self-hosted font (works offline) ---------- */
+@font-face {
+  font-family: "Plus Jakarta Sans Variable";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 200 800;
+  src: url("../fonts/plus-jakarta-sans-latin-ext-wght-normal.woff2") format("woff2-variations");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329,
+    U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
+@font-face {
+  font-family: "Plus Jakarta Sans Variable";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 200 800;
+  src: url("../fonts/plus-jakarta-sans-latin-wght-normal.woff2") format("woff2-variations");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329,
+    U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+/* ---------- LabTrack design tokens ---------- */
+@theme {
+  --font-sans: "Plus Jakarta Sans Variable", ui-sans-serif, system-ui, "Segoe UI", Arial, sans-serif;
+
+  /* Sidebar / primary brand blue (spec: #1649B8) */
+  --color-royal: #1649b8;
+  --color-royal-dark: #0f3a8a;
+
+  /* Main workspace background (spec: #F4F7FC) */
+  --color-workspace: #f4f7fc;
+}
+
+/* Small helpers that are awkward to express as utilities */
+@layer components {
+  /* Hide the scrollbar on the sidebar while keeping it scrollable */
+  .no-scrollbar {
+    scrollbar-width: none;
+  }
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+}

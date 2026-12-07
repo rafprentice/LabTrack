@@ -1,0 +1,7 @@
+@model LabTrack.ViewModels.Admin.AdminDashboardViewModel
+@* Hidden fields so Approve/Reject return the admin to the same filters and pages. *@
+<input type="hidden" name="Year" value="@Model.BorrowTrend.Year" data-year-field />
+<input type="hidden" name="Borrow" value="@Model.BorrowFilter" />
+<input type="hidden" name="BorrowPage" value="@Model.BorrowRequests.Page" />
+<input type="hidden" name="Reg" value="@Model.RegistrationFilter" />
+<input type="hidden" name="RegPage" value="@Model.Registrations.Page" />

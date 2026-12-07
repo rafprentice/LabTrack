@@ -1,0 +1,174 @@
+@using LabTrack.Helpers
+@*
+    Admin layout: fixed blue sidebar + top bar + content area.
+    A page sets these ViewData values (the dashboard does it for you):
+      ViewData["Title"]                 page title
+      ViewData["ActiveNav"]             "Dashboard", "Equipment", "BorrowRequests", "Returns", "Users", "Reports"
+      ViewData["UserDisplayName"]       logged-in user's name
+      ViewData["UserRoleLabel"]         e.g. "Administrator"
+      ViewData["UserAvatarUrl"]         optional profile picture URL
+      ViewData["UnreadNotifications"]   int, shows the blue dot when > 0
+*@
+@{
+    var activeNav = ViewData["ActiveNav"] as string ?? "Dashboard";
+    var userName = ViewData["UserDisplayName"] as string;
+    var displayName = string.IsNullOrWhiteSpace(userName) ? "Admin" : userName;
+    var roleLabel = ViewData["UserRoleLabel"] as string ?? "Administrator";
+    var avatarUrl = ViewData["UserAvatarUrl"] as string;
+    var unread = ViewData["UnreadNotifications"] as int? ?? 0;
+
+    var mainNav = new[]
+    {
+        (Key: "Dashboard",      Label: "Dashboard",          Icon: "dashboard", Controller: "Admin",          Action: "Dashboard"),
+        (Key: "Equipment",      Label: "Equipment",          Icon: "package",   Controller: "Equipment",      Action: "Index"),
+        (Key: "BorrowRequests", Label: "Borrow Requests",    Icon: "clipboard", Controller: "BorrowRequests", Action: "Index"),
+        (Key: "Returns",        Label: "Returns & Overdue",  Icon: "undo",      Controller: "Returns",        Action: "Index"),
+        (Key: "Users",          Label: "Users",              Icon: "users",     Controller: "Users",          Action: "Index"),
+        (Key: "Reports",        Label: "Reports",            Icon: "chart",     Controller: "Reports",        Action: "Index"),
+    };
+
+    const string navBase = "flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm transition-colors";
+    const string navActive = "bg-white text-royal font-semibold shadow-sm";
+    const string navIdle = "font-medium text-blue-100 hover:bg-white/10 hover:text-white";
+}
+<!DOCTYPE html>
+<html lang="en" class="h-full">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>@ViewData["Title"] | LabTrack</title>
+    <link rel="stylesheet" href="~/css/labtrack.css" asp-append-version="true" />
+</head>
+<body class="h-full bg-workspace font-sans text-slate-700 antialiased">
+
+    <!-- ========== SIDEBAR (w-64, fixed) ========== -->
+    <aside id="sidebar"
+           class="fixed inset-y-0 left-0 z-40 flex w-64 -translate-x-full flex-col bg-royal text-white transition-transform duration-200 lg:translate-x-0"
+           aria-label="Main navigation">
+
+        <!-- Brand -->
+        <div class="flex items-center gap-3 px-6 pb-6 pt-7">
+            <div class="flex size-10 shrink-0 items-center justify-center rounded-xl bg-white text-royal shadow-sm">
+                @Icons.Render("flask", "size-5")
+            </div>
+            <div class="leading-tight">
+                <p class="text-lg font-bold text-white">LabTrack</p>
+                <p class="text-[11px] font-semibold uppercase tracking-[0.14em] text-blue-200">Admin Portal</p>
+            </div>
+            <button type="button" class="ml-auto rounded-lg p-1.5 text-blue-100 hover:bg-white/10 lg:hidden"
+                    data-sidebar-close aria-label="Close menu">
+                @Icons.Render("x", "size-5")
+            </button>
+        </div>
+
+        <!-- Primary navigation -->
+        <nav class="no-scrollbar flex-1 overflow-y-auto px-4">
+            <ul class="space-y-1">
+                @foreach (var item in mainNav)
+                {
+                    var isActive = item.Key == activeNav;
+                    <li>
+                        <a asp-controller="@item.Controller" asp-action="@item.Action"
+                           class="@navBase @(isActive ? navActive : navIdle)"
+                           aria-current="@(isActive ? "page" : null)">
+                            @Icons.Render(item.Icon, "size-[18px] shrink-0")
+                            <span>@item.Label</span>
+                        </a>
+                    </li>
+                }
+            </ul>
+        </nav>
+
+        <!-- Footer navigation (pinned bottom) -->
+        <div class="border-t border-white/15 px-4 py-4">
+            <ul class="space-y-1">
+                <li>
+                    <a asp-controller="Account" asp-action="Profile" class="@navBase @navIdle">
+                        @Icons.Render("user", "size-[18px] shrink-0") <span>Profile</span>
+                    </a>
+                </li>
+                <li>
+                    <a asp-controller="Account" asp-action="Settings" class="@navBase @navIdle">
+                        @Icons.Render("settings", "size-[18px] shrink-0") <span>Settings</span>
+                    </a>
+                </li>
+                <li>
+                    @* Log out must be a POST with an anti-forgery token (the form tag helper adds it).
+                       Points to the default ASP.NET Core Identity logout page. *@
+                    <form method="post" asp-area="Identity" asp-page="/Account/Logout" asp-route-returnUrl="/">
+                        <button type="submit" class="@navBase @navIdle w-full text-left">
+                            @Icons.Render("logout", "size-[18px] shrink-0") <span>Log out</span>
+                        </button>
+                    </form>
+                </li>
+            </ul>
+        </div>
+    </aside>
+
+    <!-- Dark overlay behind the sidebar on small screens -->
+    <div id="sidebar-overlay" class="fixed inset-0 z-30 hidden bg-slate-900/40 lg:hidden" data-sidebar-close></div>
+
+    <!-- ========== MAIN AREA ========== -->
+    <div class="flex min-h-full flex-col lg:pl-64">
+
+        <!-- Top header bar -->
+        <header class="sticky top-0 z-20 border-b border-slate-100 bg-white/90 backdrop-blur">
+            <div class="flex h-16 items-center gap-4 px-4 sm:px-6 lg:px-8">
+                <button type="button" class="rounded-lg p-2 text-slate-600 hover:bg-slate-100 lg:hidden"
+                        data-sidebar-open aria-label="Open menu">
+                    @Icons.Render("menu", "size-5")
+                </button>
+
+                <!-- Search (full pill) -->
+                <div class="relative w-full max-w-md">
+                    <span class="pointer-events-none absolute inset-y-0 left-3.5 flex items-center text-slate-400">
+                        @Icons.Render("search", "size-4")
+                    </span>
+                    <input id="global-search" type="search" autocomplete="off"
+                           placeholder="Search equipment, requests, or users..."
+                           class="w-full rounded-full border border-slate-200 bg-slate-50 py-2 pl-10 pr-4 text-sm text-slate-700 placeholder:text-slate-400 focus:border-royal focus:bg-white focus:outline-none focus:ring-4 focus:ring-blue-100" />
+                </div>
+
+                <div class="ml-auto flex items-center gap-3 sm:gap-5">
+                    <!-- Notifications -->
+                    <button type="button" class="relative rounded-full p-2 text-slate-500 hover:bg-slate-100 hover:text-slate-700"
+                            aria-label="@(unread > 0 ? $"{unread} unread notifications" : "Notifications")">
+                        @Icons.Render("bell", "size-5")
+                        @if (unread > 0)
+                        {
+                            <span class="absolute right-1.5 top-1.5 size-2 rounded-full bg-royal ring-2 ring-white"></span>
+                        }
+                    </button>
+
+                    <span class="hidden h-8 w-px bg-slate-200 sm:block"></span>
+
+                    <!-- Logged-in user -->
+                    <div class="flex items-center gap-3">
+                        @if (!string.IsNullOrWhiteSpace(avatarUrl))
+                        {
+                            <img src="@avatarUrl" alt="" class="size-9 rounded-full object-cover ring-2 ring-blue-50" />
+                        }
+                        else
+                        {
+                            <span class="flex size-9 items-center justify-center rounded-full bg-royal text-xs font-bold text-white ring-2 ring-blue-50">
+                                @DisplayFormat.Initials(displayName)
+                            </span>
+                        }
+                        <div class="hidden leading-tight sm:block">
+                            <p class="text-sm font-semibold text-slate-900">@displayName</p>
+                            <p class="text-xs text-slate-500">@roleLabel</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </header>
+
+        <main class="flex-1 px-4 py-6 sm:px-6 lg:px-8">
+            @RenderBody()
+        </main>
+    </div>
+
+    <script src="~/js/admin-layout.js" asp-append-version="true"></script>
+    @await RenderSectionAsync("Scripts", required: false)
+</body>
+</html>
