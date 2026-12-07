@@ -165,6 +165,9 @@ public class LaboratoryService : ILaboratoryService
             return ServiceResult.Fail("",
                 $"{lab.Name} still has {count} equipment {(count == 1 ? "item" : "items")}. Delete or move {(count == 1 ? "it" : "them")} first.");
 
+        if (await _db.BorrowRequests.AnyAsync(r => r.LaboratoryId == id, ct))
+            return ServiceResult.Fail("", $"{lab.Name} has borrowing history, so it can't be deleted.");
+
         _db.Laboratories.Remove(lab);
         await _db.SaveChangesAsync(ct);
         return ServiceResult.Ok(id);

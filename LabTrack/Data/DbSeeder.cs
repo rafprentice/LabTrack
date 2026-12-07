@@ -51,10 +51,13 @@ public static class DbSeeder
         }
     }
 
+    /// <summary>The admin account's email (User Secrets "SeedAdmin:Email", or the default).</summary>
+    public static string AdminEmailFrom(IConfiguration config) => config["SeedAdmin:Email"] ?? DefaultAdminEmail;
+
     public static async Task SeedAdminAsync(UserManager<ApplicationUser> userManager, IConfiguration config,
                                             IHostEnvironment env, ILogger logger)
     {
-        var email = config["SeedAdmin:Email"] ?? DefaultAdminEmail;
+        var email = AdminEmailFrom(config);
 
         // Outside Development there is no default password: it must come from configuration.
         var password = config["SeedAdmin:Password"]

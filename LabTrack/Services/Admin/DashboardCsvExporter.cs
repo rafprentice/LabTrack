@@ -22,10 +22,10 @@ public static class DashboardCsvExporter
         sb.AppendLine("Metric,Value");
         sb.AppendLine($"Total Equipment,{vm.TotalEquipment}");
         sb.AppendLine($"Currently Borrowed,{vm.CurrentlyBorrowed}");
-        sb.AppendLine($"Due Today,{vm.DueToday}");
+        sb.AppendLine($"Due Back Tonight,{vm.DueToday}");
         sb.AppendLine($"Pending Borrow Requests,{vm.PendingRequests}");
         sb.AppendLine($"Overdue Returns,{vm.OverdueReturns}");
-        sb.AppendLine($"Due This Week,{vm.DueThisWeek}");
+        sb.AppendLine($"Returned Today,{vm.ReturnedToday}");
         sb.AppendLine();
 
         sb.AppendLine($"Borrow Requests per Month ({vm.BorrowTrend.Year}),Count");

@@ -1,0 +1,277 @@
+@model LabTrack.ViewModels.Borrowing.BorrowRequestIndexViewModel
+@using System.Globalization
+@using LabTrack.Helpers
+@using LabTrack.Models
+@using LabTrack.ViewModels
+@using LabTrack.ViewModels.Admin
+@using LabTrack.ViewModels.Borrowing
+@{
+    Layout = "_PortalLayout";
+    ViewData["Title"] = "Borrow Requests";
+    ViewData["ActiveNav"] = "BorrowRequests";
+
+    var inv = CultureInfo.InvariantCulture;
+    var q = Model.Query;
+    var s = Model.Stats;
+    var pager = PagerViewModel.From(Model.Items, p => Url.Action("Index", q.ToRouteValues(page: p)) ?? "#", "requests");
+
+    var tabs = new (BorrowTab Tab, string Label)[]
+    {
+        (BorrowTab.All, "All"), (BorrowTab.Pending, "Pending"), (BorrowTab.Approved, "Approved"),
+        (BorrowTab.Borrowed, "Borrowed"), (BorrowTab.Overdue, "Overdue"), (BorrowTab.Returned, "Returned"),
+        (BorrowTab.Rejected, "Rejected"), (BorrowTab.Cancelled, "Cancelled")
+    };
+    var sortLabels = new Dictionary<BorrowSort, string>
+    {
+        [BorrowSort.Newest] = "Newest first",
+        [BorrowSort.Oldest] = "Oldest first",
+        [BorrowSort.BorrowDate] = "Borrow date"
+    };
+    string Pastel(string name) => new[] { "bg-blue-50 text-blue-700", "bg-indigo-50 text-indigo-700", "bg-sky-50 text-sky-700", "bg-violet-50 text-violet-700" }[(name ?? "").Sum(c => c) % 4];
+}
+
+<div class="mx-auto max-w-[1400px] space-y-6">
+
+    @* ==================== HEADER ==================== *@
+    <section class="lt-card flex flex-col gap-5 p-6 md:flex-row md:items-center md:justify-between">
+        <div>
+            <div class="flex items-center gap-2">
+                <p class="text-xs font-semibold uppercase tracking-wider text-royal">Borrowing</p>
+                <span class="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-600">
+                    @Icons.Render("eye", "size-3") View only
+                </span>
+            </div>
+            <h1 class="mt-1 text-2xl font-bold tracking-tight text-slate-900">Borrow Requests</h1>
+            <p class="mt-1 max-w-2xl text-sm text-slate-500">
+                @(Model.IsAdmin
+                    ? $"Every request across all laboratories. Each laboratory approves its own requests, and items must be back by {Model.ReturnTimeLabel} the same day."
+                    : $"Requests for your laboratories. Items must be back by {Model.ReturnTimeLabel} the same day.")
+            </p>
+        </div>
+        <a href="@Url.Action("Export", q.ToRouteValues(page: 1))" class="lt-btn-secondary self-start md:self-auto">
+            @Icons.Render("download", "size-4") Export CSV
+        </a>
+    </section>
+
+    @* ==================== KPI CARDS ==================== *@
+    <section class="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-4" aria-label="Borrowing summary">
+        <a href="@Url.Action("Index", new { status = "Pending" })" class="rounded-2xl bg-gradient-to-br from-blue-600 to-blue-800 p-5 text-white shadow-sm transition-transform hover:-translate-y-0.5">
+            <div class="flex items-start justify-between">
+                <span class="flex size-10 items-center justify-center rounded-xl bg-white/15">@Icons.Render("hourglass", "size-5")</span>
+                <span class="rounded-full bg-white/15 px-2.5 py-1 text-xs font-semibold">Awaiting labs</span>
+            </div>
+            <p class="mt-5 text-xs font-semibold uppercase tracking-wider text-blue-100">Pending Approval</p>
+            <p class="mt-1 flex items-baseline gap-1.5">
+                <span class="text-3xl font-bold">@s.Pending.ToString("N0", inv)</span>
+                <span class="text-sm text-blue-100">@(s.Pending == 1 ? "request" : "requests")</span>
+            </p>
+        </a>
+
+        <a href="@Url.Action("Index", new { status = "Borrowed" })" class="lt-card p-5 transition-transform hover:-translate-y-0.5">
+            <div class="flex items-start justify-between">
+                <span class="flex size-10 items-center justify-center rounded-xl bg-amber-50 text-amber-600">@Icons.Render("arrows", "size-5")</span>
+                <span class="rounded-full bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-700">@s.UnitsOut.ToString("N0", inv) @(s.UnitsOut == 1 ? "unit" : "units") out</span>
+            </div>
+            <p class="mt-5 text-xs font-semibold uppercase tracking-wider text-slate-500">Out Now</p>
+            <p class="mt-1 flex items-baseline gap-1.5">
+                <span class="text-3xl font-bold text-slate-900">@s.OutNow.ToString("N0", inv)</span>
+                <span class="text-sm text-slate-500">@(s.OutNow == 1 ? "request" : "requests")</span>
+            </p>
+        </a>
+
+        <article class="lt-card p-5">
+            <div class="flex items-start justify-between">
+                <span class="flex size-10 items-center justify-center rounded-xl bg-blue-50 text-royal">@Icons.Render("alarm", "size-5")</span>
+                <span class="rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700">@s.ReturnedToday.ToString("N0", inv) returned today</span>
+            </div>
+            <p class="mt-5 text-xs font-semibold uppercase tracking-wider text-slate-500">Due by @Model.ReturnTimeLabel</p>
+            <p class="mt-1 flex items-baseline gap-1.5">
+                <span class="text-3xl font-bold text-slate-900">@s.DueTonight.ToString("N0", inv)</span>
+                <span class="text-sm text-slate-500">still out tonight</span>
+            </p>
+        </article>
+
+        <a href="@Url.Action("Index", new { status = "Overdue" })" class="lt-card p-5 transition-transform hover:-translate-y-0.5">
+            <div class="flex items-start justify-between">
+                <span class="flex size-10 items-center justify-center rounded-xl bg-rose-50 text-rose-600">@Icons.Render("alert-triangle", "size-5")</span>
+                @if (s.Overdue > 0)
+                {
+                    <span class="rounded-full bg-rose-50 px-2.5 py-1 text-xs font-semibold text-rose-600">Needs follow-up</span>
+                }
+                else
+                {
+                    <span class="rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-600">All on time</span>
+                }
+            </div>
+            <p class="mt-5 text-xs font-semibold uppercase tracking-wider text-slate-500">Overdue</p>
+            <p class="mt-1 flex items-baseline gap-1.5">
+                <span class="text-3xl font-bold text-slate-900">@s.Overdue.ToString("N0", inv)</span>
+                <span class="text-sm text-slate-500">not returned by @Model.ReturnTimeLabel</span>
+            </p>
+        </a>
+    </section>
+
+    @* ==================== TABS + FILTERS + TABLE ==================== *@
+    <section class="lt-card overflow-hidden" data-searchable-table>
+        <nav class="no-scrollbar flex gap-1 overflow-x-auto border-b border-slate-100 px-4 pt-3" aria-label="Status">
+            @foreach (var (tab, label) in tabs)
+            {
+                var active = q.Status == tab;
+                var count = Model.TabCounts.TryGetValue(tab, out var c) ? c : 0;
+                <a href="@Url.Action("Index", q.ToRouteValues(status: tab))"
+                   class="flex shrink-0 items-center gap-2 border-b-2 px-3 pb-3 pt-1 text-sm font-semibold transition-colors @(active ? "border-royal text-royal" : "border-transparent text-slate-500 hover:text-slate-800")"
+                   aria-current="@(active ? "page" : null)">
+                    @label
+                    <span class="rounded-full px-2 py-0.5 text-[11px] @(active ? "bg-blue-50 text-royal" : tab == BorrowTab.Overdue && count > 0 ? "bg-rose-50 text-rose-600" : "bg-slate-100 text-slate-500")">@count.ToString("N0", inv)</span>
+                </a>
+            }
+        </nav>
+
+        <form method="get" asp-action="Index" data-clean-get
+              class="grid grid-cols-1 gap-3 border-b border-slate-100 p-5 md:grid-cols-2 xl:grid-cols-[minmax(0,1.6fr)_repeat(4,minmax(0,1fr))_auto]">
+            @if (q.Status != BorrowTab.All)
+            {
+                <input type="hidden" name="status" value="@q.Status" />
+            }
+            <label class="relative block">
+                <span class="sr-only">Search requests</span>
+                <span class="pointer-events-none absolute inset-y-0 left-3.5 flex items-center text-slate-400">@Icons.Render("search", "size-4")</span>
+                <input type="search" name="search" value="@q.Search" placeholder="BR number, borrower, student ID, item…" class="lt-input pl-10" />
+            </label>
+
+            <select name="laboratoryId" class="lt-input" aria-label="Laboratory" data-autosubmit>
+                <option value="">All laboratories</option>
+                @foreach (var l in Model.Laboratories)
+                {
+                    <option value="@l.Value" selected="@(q.LaboratoryId?.ToString(inv) == l.Value)">@l.Text</option>
+                }
+            </select>
+
+            <select name="borrowerType" class="lt-input" aria-label="Borrower type" data-autosubmit>
+                <option value="">All borrowers</option>
+                <option value="Student" selected="@(q.BorrowerType == BorrowerType.Student)">Students</option>
+                <option value="Organization" selected="@(q.BorrowerType == BorrowerType.Organization)">Organizations</option>
+            </select>
+
+            <input type="date" name="date" value="@q.Date?.ToString("yyyy-MM-dd", inv)" class="lt-input" aria-label="Borrow date" data-autosubmit />
+
+            <select name="sort" class="lt-input" aria-label="Sort by" data-autosubmit data-default="Newest">
+                @foreach (var (value, label) in sortLabels)
+                {
+                    <option value="@value" selected="@(q.Sort == value)">@label</option>
+                }
+            </select>
+
+            <div class="flex items-center gap-2">
+                <button type="submit" class="lt-btn-primary w-full xl:w-auto">Apply</button>
+                @if (q.HasFilters || q.Sort != BorrowSort.Newest)
+                {
+                    <a href="@Url.Action("Index", q.Status == BorrowTab.All ? null : new { status = q.Status.ToString() })" class="lt-btn-secondary" title="Clear filters">
+                        @Icons.Render("undo", "size-4")<span class="xl:sr-only">Reset</span>
+                    </a>
+                }
+            </div>
+        </form>
+
+        @if (Model.Items.Items.Count == 0)
+        {
+            <div class="px-6 py-16 text-center">
+                <span class="mx-auto flex size-14 items-center justify-center rounded-full bg-blue-50 text-royal">@Icons.Render("clipboard", "size-7")</span>
+                @if (Model.TabCounts.GetValueOrDefault(BorrowTab.All) == 0 && !q.HasFilters)
+                {
+                    <h2 class="mt-4 text-base font-bold text-slate-900">No borrow requests yet</h2>
+                    <p class="mx-auto mt-1 max-w-md text-sm text-slate-500">Requests from students and organizations will appear here as soon as they are made.</p>
+                }
+                else
+                {
+                    <h2 class="mt-4 text-base font-bold text-slate-900">No requests match</h2>
+                    <p class="mx-auto mt-1 max-w-md text-sm text-slate-500">Try another tab, search word or date, or clear the filters.</p>
+                    <a href="@Url.Action("Index")" class="lt-btn-secondary mt-5">@Icons.Render("undo", "size-4") Show all requests</a>
+                }
+            </div>
+        }
+        else
+        {
+            <div class="overflow-x-auto">
+                <table class="w-full min-w-[1100px] text-sm">
+                    <thead class="bg-slate-50">
+                        <tr class="text-left text-xs font-semibold uppercase tracking-wider text-slate-500">
+                            <th class="px-5 py-3">Request</th>
+                            <th class="min-w-[14rem] px-5 py-3">Borrower</th>
+                            <th class="min-w-[13rem] px-5 py-3">Equipment</th>
+                            <th class="px-5 py-3">Laboratory</th>
+                            <th class="px-5 py-3">Borrow Date</th>
+                            <th class="px-5 py-3">Status</th>
+                            <th class="px-5 py-3 text-right">Action</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-100">
+                        @foreach (var r in Model.Items.Items)
+                        {
+                            var badge = BorrowUi.StatusBadge(r.Status);
+                            var isOrg = r.BorrowerType == BorrowerType.Organization;
+                            var isToday = r.BorrowDate == DateOnly.FromDateTime(Model.NowLocal);
+                            <tr class="hover:bg-slate-50/60">
+                                <td class="whitespace-nowrap px-5 py-3.5">
+                                    <a asp-action="Details" asp-route-id="@r.Id" class="font-mono text-sm font-semibold text-royal hover:text-royal-dark">@r.ReferenceNo</a>
+                                    <p class="text-xs text-slate-400">@DisplayFormat.TimeAgo(LocalTime.FromUtc(r.RequestedAt), Model.NowLocal)</p>
+                                </td>
+                                <td class="px-5 py-3.5">
+                                    <div class="flex items-center gap-3">
+                                        @if (isOrg)
+                                        {
+                                            <span class="flex size-9 shrink-0 items-center justify-center rounded-full bg-royal text-white">@Icons.Render("building", "size-4")</span>
+                                        }
+                                        else
+                                        {
+                                            <span class="flex size-9 shrink-0 items-center justify-center rounded-full text-xs font-bold @Pastel(r.BorrowerName)">@DisplayFormat.Initials(r.BorrowerName)</span>
+                                        }
+                                        <div class="min-w-0">
+                                            <p class="truncate font-semibold text-slate-900">@r.BorrowerName</p>
+                                            <p class="whitespace-nowrap text-xs text-slate-400">
+                                                @(isOrg ? (r.BorrowerCode is null ? "Organization" : $"Charter #{r.BorrowerCode}") : (r.BorrowerCode is null ? "Student" : $"ID: {r.BorrowerCode}"))
+                                            </p>
+                                        </div>
+                                    </div>
+                                </td>
+                                <td class="px-5 py-3.5">
+                                    <p class="font-medium text-slate-800">
+                                        @(r.FirstItemName ?? "—")
+                                        @if (r.ItemCount > 1)
+                                        {
+                                            <span class="whitespace-nowrap text-xs font-normal text-slate-400">+@(r.ItemCount - 1) more</span>
+                                        }
+                                    </p>
+                                    <p class="text-xs text-slate-400">@r.TotalUnits @(r.TotalUnits == 1 ? "unit" : "units")</p>
+                                </td>
+                                <td class="whitespace-nowrap px-5 py-3.5 text-slate-600">@r.LaboratoryName</td>
+                                <td class="whitespace-nowrap px-5 py-3.5">
+                                    <p class="text-slate-700">@(isToday ? "Today" : DisplayFormat.Date(r.BorrowDate.ToDateTime(TimeOnly.MinValue)))</p>
+                                    <p class="text-xs @(r.Status == BorrowStatus.Overdue ? "font-semibold text-rose-600" : "text-slate-400")">Return by @LocalTime.FromUtc(r.DueAtUtc).ToString("h:mm tt", inv)</p>
+                                </td>
+                                <td class="px-5 py-3.5">
+                                    <span class="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold @badge.Css">
+                                        <span class="size-1.5 rounded-full @badge.Dot"></span>@r.Status
+                                    </span>
+                                    @if (r.ReminderSentAt is DateTime reminded && (r.Status == BorrowStatus.Borrowed || r.Status == BorrowStatus.Overdue))
+                                    {
+                                        <p class="mt-1 flex items-center gap-1 whitespace-nowrap text-[11px] text-slate-400">@Icons.Render("bell", "size-3") Reminded @LocalTime.FromUtc(reminded).ToString("h:mm tt", inv)</p>
+                                    }
+                                </td>
+                                <td class="px-5 py-3.5 text-right">
+                                    <a asp-action="Details" asp-route-id="@r.Id" class="inline-flex rounded-lg bg-slate-100 px-3.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-200">View</a>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+
+        <partial name="_Pager" model="pager" />
+    </section>
+</div>
+
+@section Scripts {
+    <script src="~/js/inventory.js" asp-append-version="true"></script>
+}

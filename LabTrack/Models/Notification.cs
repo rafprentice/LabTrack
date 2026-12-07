@@ -1,0 +1,41 @@
+using System.ComponentModel.DataAnnotations;
+
+namespace LabTrack.Models;
+
+/// <summary>
+/// An in-app message for one user, e.g. "Return the Digital Multimeter before 9:00 PM".
+/// Students and organizations will see these in their portals (bell icon).
+/// </summary>
+public class Notification
+{
+    public int Id { get; set; }
+
+    /// <summary>Who receives it.</summary>
+    public string UserId { get; set; } = string.Empty;
+    public ApplicationUser? User { get; set; }
+
+    public NotificationType Type { get; set; }
+
+    [Required, MaxLength(120)]
+    public string Title { get; set; } = string.Empty;
+
+    [Required, MaxLength(500)]
+    public string Message { get; set; } = string.Empty;
+
+    /// <summary>The request it is about, if any (link target).</summary>
+    public int? BorrowRequestId { get; set; }
+    public BorrowRequest? BorrowRequest { get; set; }
+
+    public DateTime CreatedAt { get; set; }
+
+    /// <summary>Null until the user opens it.</summary>
+    public DateTime? ReadAt { get; set; }
+}
+
+public enum NotificationType
+{
+    ReturnDeadline,  // sent when items are picked up: "return before 9:00 PM today"
+    ReturnReminder,  // sent before the deadline if not yet returned
+    Overdue,         // sent once the deadline passes
+    RequestUpdate    // approved, rejected, etc.
+}

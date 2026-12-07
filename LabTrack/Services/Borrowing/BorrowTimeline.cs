@@ -1,0 +1,70 @@
+using LabTrack.Helpers;
+using LabTrack.Models;
+using LabTrack.ViewModels.Borrowing;
+
+namespace LabTrack.Services.Borrowing;
+
+/// <summary>Turns a request's saved timestamps into the history shown on the details page.</summary>
+public static class BorrowTimeline
+{
+    public static IReadOnlyList<TimelineStep> Build(BorrowRequestDetailsViewModel r, string returnTimeLabel, DateTime nowUtc)
+    {
+        var steps = new List<TimelineStep>
+        {
+            new("Requested", $"by {r.BorrowerName}", LocalTime.FromUtc(r.RequestedAt), "clipboard", "blue")
+        };
+
+        if (r.DecidedAt is DateTime decided)
+        {
+            var who = r.DecidedByName is null ? "" : $"by {r.DecidedByName}";
+            if (r.SavedStatus == BorrowRequestStatus.Rejected)
+            {
+                var reason = string.IsNullOrWhiteSpace(r.DecisionNote) ? who : $"{who} · “{r.DecisionNote}”";
+                steps.Add(new("Rejected", reason.Trim(' ', '·'), LocalTime.FromUtc(decided), "x", "rose"));
+            }
+            else
+            {
+                steps.Add(new("Approved", who, LocalTime.FromUtc(decided), "check-circle", "emerald"));
+            }
+        }
+
+        if (r.ReleasedAt is DateTime released)
+            steps.Add(new("Picked up", $"Borrower told to return by {returnTimeLabel}", LocalTime.FromUtc(released), "arrows", "amber"));
+
+        if (r.ReminderSentAt is DateTime reminded)
+            steps.Add(new("Reminder sent", $"Asked to return before {returnTimeLabel}", LocalTime.FromUtc(reminded), "bell", "blue"));
+
+        var stillOut = r.SavedStatus == BorrowRequestStatus.Borrowed;
+        var returnedLate = r.ReturnedAt is DateTime ret && ret > r.DueAtUtc;
+        if ((stillOut && nowUtc > r.DueAtUtc) || returnedLate)
+            steps.Add(new("Became overdue", $"Not returned by {returnTimeLabel}", LocalTime.FromUtc(r.DueAtUtc), "alarm", "rose"));
+
+        if (r.OverdueNoticeSentAt is DateTime notice)
+            steps.Add(new("Overdue notice sent", "Borrower and laboratory notified", LocalTime.FromUtc(notice), "bell", "rose"));
+
+        if (r.ReturnedAt is DateTime returned)
+        {
+            var late = returned > r.DueAtUtc ? $"{LateBy(returned - r.DueAtUtc)} late" : "On time";
+            steps.Add(new("Returned", late, LocalTime.FromUtc(returned), "undo", returned > r.DueAtUtc ? "amber" : "emerald"));
+        }
+
+        if (r.CancelledAt is DateTime cancelled)
+            steps.Add(new("Cancelled", "by the borrower", LocalTime.FromUtc(cancelled), "x", "slate"));
+
+        return steps.OrderBy(s => s.AtLocal).ToList();
+    }
+
+    /// <summary>"45 min", "2 h 5 min", "1 day 3 h".</summary>
+    public static string LateBy(TimeSpan span)
+    {
+        if (span.TotalMinutes < 60) return $"{Math.Max(1, (int)span.TotalMinutes)} min";
+        if (span.TotalHours < 24)
+        {
+            var m = span.Minutes;
+            return m == 0 ? $"{(int)span.TotalHours} h" : $"{(int)span.TotalHours} h {m} min";
+        }
+        var days = (int)span.TotalDays;
+        var hours = span.Hours;
+        return $"{days} {(days == 1 ? "day" : "days")}{(hours > 0 ? $" {hours} h" : "")}";
+    }
+}

@@ -1,0 +1,174 @@
+@model LabTrack.ViewModels.Borrowing.BorrowRequestDetailsViewModel
+@using System.Globalization
+@using LabTrack.Helpers
+@using LabTrack.Models
+@using LabTrack.Services.Borrowing
+@using LabTrack.ViewModels.Admin
+@{
+    Layout = "_PortalLayout";
+    ViewData["Title"] = Model.ReferenceNo;
+    ViewData["ActiveNav"] = "BorrowRequests";
+
+    var inv = CultureInfo.InvariantCulture;
+    var badge = BorrowUi.StatusBadge(Model.Status);
+    var isOrg = Model.BorrowerType == BorrowerType.Organization;
+    var dueLocal = LocalTime.FromUtc(Model.DueAtUtc);
+    string When(DateTime? utc) => utc is DateTime d ? LocalTime.FromUtc(d).ToString("MMM dd, yyyy h:mm tt", inv) : "—";
+}
+
+<div class="mx-auto max-w-[1300px] space-y-6">
+
+    @* ---------- Header ---------- *@
+    <div class="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
+        <div>
+            <a asp-action="Index" class="inline-flex items-center gap-1.5 text-sm font-semibold text-royal hover:text-royal-dark">
+                @Icons.Render("arrow-left", "size-4") Back to borrow requests
+            </a>
+            <div class="mt-2 flex flex-wrap items-center gap-3">
+                <h1 class="font-mono text-2xl font-bold tracking-tight text-slate-900">@Model.ReferenceNo</h1>
+                <span class="inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold @badge.Css">
+                    <span class="size-1.5 rounded-full @badge.Dot"></span>@Model.Status
+                </span>
+            </div>
+            <p class="mt-1 text-sm text-slate-500">Requested @When(Model.RequestedAt) · @Model.TotalUnits @(Model.TotalUnits == 1 ? "unit" : "units") from @Model.LaboratoryName</p>
+        </div>
+        <p class="flex items-center gap-2 rounded-xl bg-slate-100 px-3.5 py-2 text-xs font-medium text-slate-600">
+            @Icons.Render("eye", "size-4") View only · @(Model.OrganizationName ?? "The Admin") handles this lab's requests
+        </p>
+    </div>
+
+    @if (Model.Status == BorrowStatus.Overdue)
+    {
+        <div class="flex items-start gap-3 rounded-2xl border border-rose-200 bg-rose-50 px-5 py-4 text-sm text-rose-700" role="alert">
+            @Icons.Render("alert-triangle", "mt-0.5 size-5 shrink-0")
+            <div>
+                <p class="font-semibold">Overdue by @BorrowTimeline.LateBy(Model.NowLocal - dueLocal)</p>
+                <p class="mt-0.5">
+                    The items were due back by @Model.ReturnTimeLabel on @DisplayFormat.Date(dueLocal).
+                    @(Model.OverdueNoticeSentAt is null
+                        ? "An overdue notice will be sent to the borrower and the laboratory within a minute."
+                        : $"The borrower and the laboratory were notified at {LocalTime.FromUtc(Model.OverdueNoticeSentAt.Value).ToString("h:mm tt", inv)}.")
+                </p>
+            </div>
+        </div>
+    }
+
+    <div class="grid grid-cols-1 gap-6 lg:grid-cols-3">
+
+        @* ==================== LEFT ==================== *@
+        <div class="space-y-6 lg:col-span-2">
+
+            @* ---------- Items ---------- *@
+            <section class="lt-card overflow-hidden">
+                <div class="flex items-center justify-between p-6 pb-4">
+                    <div>
+                        <h2 class="text-base font-bold text-slate-900">Requested equipment</h2>
+                        <p class="text-xs text-slate-500">@Model.Items.Count @(Model.Items.Count == 1 ? "item" : "items") · @Model.TotalUnits @(Model.TotalUnits == 1 ? "unit" : "units")</p>
+                    </div>
+                </div>
+                <ul class="divide-y divide-slate-100 border-t border-slate-100">
+                    @foreach (var i in Model.Items)
+                    {
+                        <li class="flex items-center gap-4 px-6 py-3.5">
+                            @if (!string.IsNullOrEmpty(i.PhotoPath))
+                            {
+                                <img src="@i.PhotoPath" alt="" class="size-12 shrink-0 rounded-xl border border-slate-100 object-cover" loading="lazy" />
+                            }
+                            else
+                            {
+                                <span class="flex size-12 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-royal">@Icons.Render("package", "size-5")</span>
+                            }
+                            <div class="min-w-0 flex-1">
+                                <a asp-controller="Equipment" asp-action="Details" asp-route-id="@i.EquipmentId" class="font-semibold text-slate-900 hover:text-royal">@i.Name</a>
+                                <p class="text-xs text-slate-400">@(string.IsNullOrEmpty(i.BrandModel) ? i.CategoryName : $"{i.BrandModel} · {i.CategoryName}")</p>
+                            </div>
+                            <span class="rounded-lg bg-slate-100 px-3 py-1 text-sm font-bold text-slate-700">×@i.Quantity</span>
+                        </li>
+                    }
+                </ul>
+            </section>
+
+            @* ---------- Purpose ---------- *@
+            <section class="lt-card p-6">
+                <h2 class="text-base font-bold text-slate-900">Purpose</h2>
+                <p class="mt-2 whitespace-pre-line text-sm text-slate-700">@Model.Purpose</p>
+                @if (!string.IsNullOrWhiteSpace(Model.DecisionNote))
+                {
+                    <div class="mt-4 rounded-xl bg-slate-50 px-4 py-3 text-sm text-slate-600">
+                        <p class="text-xs font-semibold uppercase tracking-wider text-slate-400">Note from the laboratory</p>
+                        <p class="mt-1">@Model.DecisionNote</p>
+                    </div>
+                }
+            </section>
+
+            @* ---------- Timeline ---------- *@
+            <section class="lt-card p-6">
+                <h2 class="text-base font-bold text-slate-900">History</h2>
+                <ol class="relative mt-5 space-y-5 before:absolute before:bottom-2 before:left-[17px] before:top-2 before:w-px before:bg-slate-200">
+                    @foreach (var step in Model.Timeline)
+                    {
+                        <li class="relative flex gap-4">
+                            <span class="relative z-10 flex size-9 shrink-0 items-center justify-center rounded-full ring-4 @BorrowUi.ToneCss(step.Tone)">
+                                @Icons.Render(step.Icon, "size-4")
+                            </span>
+                            <div class="pt-1">
+                                <p class="text-sm font-semibold text-slate-900">@step.Title</p>
+                                @if (!string.IsNullOrWhiteSpace(step.Detail))
+                                {
+                                    <p class="text-sm text-slate-500">@step.Detail</p>
+                                }
+                                <p class="mt-0.5 text-xs text-slate-400">@step.AtLocal.ToString("MMM dd, yyyy h:mm tt", inv)</p>
+                            </div>
+                        </li>
+                    }
+                </ol>
+            </section>
+        </div>
+
+        @* ==================== RIGHT ==================== *@
+        <div class="space-y-6">
+            <section class="lt-card p-6">
+                <h2 class="text-xs font-semibold uppercase tracking-wider text-slate-400">Borrower</h2>
+                <div class="mt-3 flex items-center gap-3">
+                    @if (isOrg)
+                    {
+                        <span class="flex size-11 shrink-0 items-center justify-center rounded-full bg-royal text-white">@Icons.Render("building", "size-5")</span>
+                    }
+                    else
+                    {
+                        <span class="flex size-11 shrink-0 items-center justify-center rounded-full bg-blue-50 text-sm font-bold text-blue-700">@DisplayFormat.Initials(Model.BorrowerName)</span>
+                    }
+                    <div class="min-w-0">
+                        <p class="truncate font-semibold text-slate-900">@Model.BorrowerName</p>
+                        <span class="rounded-full px-2 py-0.5 text-[11px] font-semibold @(isOrg ? "bg-blue-100 text-blue-800" : "bg-blue-50 text-blue-700")">@(isOrg ? "Organization" : "Student")</span>
+                    </div>
+                </div>
+                <dl class="mt-4 space-y-2 text-sm">
+                    <div class="flex justify-between gap-3"><dt class="text-slate-500">@(isOrg ? "Charter" : "Student ID")</dt><dd class="font-mono font-medium text-slate-800">@(Model.BorrowerCode ?? "—")</dd></div>
+                    <div class="flex justify-between gap-3"><dt class="text-slate-500">Email</dt><dd class="truncate font-medium text-slate-800">@(Model.BorrowerEmail ?? "—")</dd></div>
+                </dl>
+            </section>
+
+            <section class="lt-card p-6">
+                <h2 class="text-xs font-semibold uppercase tracking-wider text-slate-400">Laboratory</h2>
+                <p class="mt-3 font-semibold text-slate-900">@Model.LaboratoryName <span class="ml-1 rounded-md bg-slate-100 px-1.5 py-0.5 font-mono text-[11px] text-slate-600">@Model.LaboratoryCode</span></p>
+                <p class="mt-2 flex items-center gap-2 text-sm text-slate-600">@Icons.Render("map-pin", "size-4 text-slate-400") @(Model.LaboratoryLocation ?? "No room set")</p>
+                <p class="mt-1 flex items-center gap-2 text-sm text-slate-600">@Icons.Render("building", "size-4 text-slate-400") @(Model.OrganizationName ?? "Admin-managed")</p>
+            </section>
+
+            <section class="lt-card p-6">
+                <h2 class="text-xs font-semibold uppercase tracking-wider text-slate-400">Schedule</h2>
+                <dl class="mt-3 space-y-3 text-sm">
+                    <div class="flex justify-between gap-3"><dt class="text-slate-500">Borrow date</dt><dd class="font-medium text-slate-800">@DisplayFormat.Date(Model.BorrowDate.ToDateTime(TimeOnly.MinValue))</dd></div>
+                    <div class="flex justify-between gap-3">
+                        <dt class="text-slate-500">Return by</dt>
+                        <dd class="font-semibold @(Model.Status == BorrowStatus.Overdue ? "text-rose-600" : "text-slate-800")">@dueLocal.ToString("h:mm tt", inv), same day</dd>
+                    </div>
+                    <div class="flex justify-between gap-3"><dt class="text-slate-500">Picked up</dt><dd class="font-medium text-slate-800">@When(Model.ReleasedAt)</dd></div>
+                    <div class="flex justify-between gap-3"><dt class="text-slate-500">Returned</dt><dd class="font-medium text-slate-800">@When(Model.ReturnedAt)</dd></div>
+                    <div class="flex justify-between gap-3"><dt class="text-slate-500">Reminder</dt><dd class="font-medium text-slate-800">@(Model.ReminderSentAt is null ? "Not sent" : When(Model.ReminderSentAt))</dd></div>
+                </dl>
+            </section>
+        </div>
+    </div>
+</div>

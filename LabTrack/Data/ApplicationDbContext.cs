@@ -14,11 +14,20 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser>
     public DbSet<Laboratory> Laboratories => Set<Laboratory>();
     public DbSet<EquipmentCategory> EquipmentCategories => Set<EquipmentCategory>();
     public DbSet<Equipment> Equipment => Set<Equipment>();
+    public DbSet<BorrowRequest> BorrowRequests => Set<BorrowRequest>();
+    public DbSet<BorrowRequestItem> BorrowRequestItems => Set<BorrowRequestItem>();
+    public DbSet<Notification> Notifications => Set<Notification>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
         // Creates the Identity tables (AspNetUsers, AspNetRoles, ...). Must run first.
         base.OnModelCreating(builder);
+
+        // ---------- Users: Student ID is unique (several NULLs are allowed in SQLite) ----------
+        builder.Entity<ApplicationUser>(user =>
+        {
+            user.HasIndex(u => u.StudentId).IsUnique();
+        });
 
         // ---------- Laboratory: one Organization -> many Laboratories ----------
         // NOCASE = SQLite's case-insensitive text order, so "arduino" sorts next to "Arduino".
@@ -66,6 +75,71 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser>
             item.ToTable(t => t.HasCheckConstraint(
                 "CK_Equipment_Quantities",
                 "\"TotalQuantity\" >= 1 AND \"AvailableQuantity\" >= 0 AND \"AvailableQuantity\" <= \"TotalQuantity\""));
+        });
+
+        // ---------- BorrowRequest: one borrower, one laboratory, many items ----------
+        builder.Entity<BorrowRequest>(request =>
+        {
+            request.Ignore(r => r.ReferenceNo); // "BR-00012" is calculated from Id
+
+            request.Property(r => r.Status).HasConversion<string>().HasMaxLength(20);
+            request.Property(r => r.BorrowerType).HasConversion<string>().HasMaxLength(20);
+
+            request.HasOne(r => r.Borrower)
+                   .WithMany()
+                   .HasForeignKey(r => r.BorrowerId)
+                   .OnDelete(DeleteBehavior.Restrict); // keep history: a borrower with requests can't be deleted
+
+            request.HasOne(r => r.DecidedBy)
+                   .WithMany()
+                   .HasForeignKey(r => r.DecidedById)
+                   .OnDelete(DeleteBehavior.SetNull);
+
+            request.HasOne(r => r.Laboratory)
+                   .WithMany()
+                   .HasForeignKey(r => r.LaboratoryId)
+                   .OnDelete(DeleteBehavior.Restrict);
+
+            // Speeds up the lists, the dashboard and the 9 PM reminder check
+            request.HasIndex(r => new { r.Status, r.DueAtUtc });
+            request.HasIndex(r => r.RequestedAt);
+            request.HasIndex(r => r.BorrowerId);
+        });
+
+        // ---------- BorrowRequestItem: the many-to-many link to Equipment ----------
+        builder.Entity<BorrowRequestItem>(line =>
+        {
+            line.HasOne(i => i.BorrowRequest)
+                .WithMany(r => r.Items)
+                .HasForeignKey(i => i.BorrowRequestId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            line.HasOne(i => i.Equipment)
+                .WithMany()
+                .HasForeignKey(i => i.EquipmentId)
+                .OnDelete(DeleteBehavior.Restrict); // equipment with borrowing history can't be deleted
+
+            line.HasIndex(i => new { i.BorrowRequestId, i.EquipmentId }).IsUnique(); // each item once per request
+
+            line.ToTable(t => t.HasCheckConstraint("CK_BorrowRequestItem_Quantity", "\"Quantity\" >= 1"));
+        });
+
+        // ---------- Notification ----------
+        builder.Entity<Notification>(note =>
+        {
+            note.Property(n => n.Type).HasConversion<string>().HasMaxLength(30);
+
+            note.HasOne(n => n.User)
+                .WithMany()
+                .HasForeignKey(n => n.UserId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            note.HasOne(n => n.BorrowRequest)
+                .WithMany()
+                .HasForeignKey(n => n.BorrowRequestId)
+                .OnDelete(DeleteBehavior.SetNull);
+
+            note.HasIndex(n => new { n.UserId, n.ReadAt });
         });
     }
 }

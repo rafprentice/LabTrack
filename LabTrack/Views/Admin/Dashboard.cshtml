@@ -154,7 +154,7 @@
                     @Icons.Render("arrows", "size-5")
                 </span>
                 <span class="rounded-full bg-blue-50 px-2.5 py-1 text-xs font-semibold text-royal">
-                    @Model.DueToday.ToString("N0", inv) due today
+                    @Model.DueToday.ToString("N0", inv) due by @Model.ReturnTimeLabel
                 </span>
             </div>
             <p class="mt-5 text-xs font-semibold uppercase tracking-wider text-slate-500">Currently Borrowed</p>
@@ -193,7 +193,7 @@
                     @Icons.Render("alarm", "size-5")
                 </span>
                 <span class="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-600">
-                    @Model.DueThisWeek.ToString("N0", inv) due this week
+                    @Model.ReturnedToday.ToString("N0", inv) returned today
                 </span>
             </div>
             <p class="mt-5 text-xs font-semibold uppercase tracking-wider text-slate-500">Overdue Returns</p>
@@ -402,7 +402,7 @@
                             <td class="@Td whitespace-nowrap text-slate-600">@r.LaboratoryName</td>
                             <td class="@Td whitespace-nowrap">
                                 <p class="text-slate-700">@DisplayFormat.Date(r.BorrowDate)</p>
-                                <p class="text-xs @(r.Status == BorrowStatus.Overdue ? "font-semibold text-rose-600" : "text-slate-400")">Due @DisplayFormat.Date(r.DueDate)</p>
+                                <p class="text-xs @(r.Status == BorrowStatus.Overdue ? "font-semibold text-rose-600" : "text-slate-400")">Return by @r.DueDate.ToString("h:mm tt", inv)</p>
                             </td>
                             <td class="@Td">
                                 <span class="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold @badge.Css">

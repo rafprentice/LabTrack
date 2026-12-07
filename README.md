@@ -147,3 +147,19 @@ As the course requires, this section declares AI assistance:
 - **Claude (Anthropic)** was used to generate the initial project setup scripts, the Admin Dashboard
   (view, ViewModels, controller, service interface, JSON API, Tailwind styles), the role/admin seeding,
   and the first unit tests. All members reviewed this code and can explain it.
+
+## Demo data
+
+Run once with demo accounts, laboratories, equipment and borrow requests (Development only):
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\run.ps1 -Demo
+```
+
+| Role | Email | Password |
+|---|---|---|
+| Organization | physics.society@labtrack.local | Demo@12345 |
+| Organization | robotics.club@labtrack.local | Demo@12345 |
+| Student | juan.delacruz@labtrack.local (ID 26857575) | Demo@12345 |
+
+More details: docs/BORROW-REQUESTS.md

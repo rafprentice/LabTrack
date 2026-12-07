@@ -2,6 +2,7 @@ using LabTrack.Data;
 using LabTrack.Models;
 using LabTrack.Services;
 using LabTrack.Services.Admin;
+using LabTrack.Services.Borrowing;
 using LabTrack.Services.Inventory;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
@@ -30,6 +31,12 @@ builder.Services.AddScoped<ILaboratoryService, LaboratoryService>();
 builder.Services.AddScoped<IEquipmentService, EquipmentService>();
 builder.Services.AddScoped<IAdminDashboardService, AdminDashboardService>();
 
+// ---------- Borrowing: same-day, return by 9:00 PM (change in appsettings.json "Borrowing") ----------
+builder.Services.Configure<BorrowingOptions>(builder.Configuration.GetSection(BorrowingOptions.Section));
+builder.Services.AddScoped<IBorrowRequestService, BorrowRequestService>();
+builder.Services.AddScoped<IBorrowNotifier, BorrowNotifier>();
+builder.Services.AddHostedService<BorrowReminderService>(); // checks every minute for 8 PM reminders and 9 PM overdue notices
+
 var app = builder.Build();
 
 // ---------- Create/upgrade the database, then add roles + default admin ----------
@@ -38,6 +45,13 @@ using (var scope = app.Services.CreateScope())
     var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
     await db.Database.MigrateAsync();
     await DbSeeder.SeedAsync(scope.ServiceProvider);
+
+    // Demo accounts, labs, equipment and borrow requests: Development only, and only when turned on
+    // with  scripts\run.ps1 -Demo  (it sets SeedDemoData=true). Loads once.
+    if (app.Environment.IsDevelopment() && app.Configuration.GetValue<bool>("SeedDemoData"))
+    {
+        await DemoDataSeeder.SeedAsync(scope.ServiceProvider);
+    }
 }
 
 // ---------- HTTP pipeline ----------

@@ -12,6 +12,7 @@
 @import "tailwindcss" source(none);
 
 @source "../Views";
+@source "../Helpers";   /* badge colors defined in C# helpers (InventoryUi, BorrowUi) */
 @source "../wwwroot/js";
 
 /* ---------- Self-hosted font (works offline) ---------- */

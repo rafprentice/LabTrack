@@ -1,4 +1,4 @@
-// LabTrack inventory pages (Equipment, Laboratories)
+// LabTrack list and form pages (Equipment, Laboratories, Borrow Requests)
 // 1. Filter dropdowns apply as soon as they change
 // 2. Photo picker: preview + size/type check before upload (the server checks again)
 // 3. Character counters for long text fields
@@ -10,7 +10,7 @@
     // Leave empty filters (and the default sort) out of the address, so links stay short.
     function cleanAndSubmit(form) {
         form.querySelectorAll("input[name], select[name]").forEach(function (field) {
-            var isDefaultSort = field.name === "sort" && field.value === "NameAsc";
+            var isDefaultSort = field.name === "sort" && field.value === (field.dataset.default || "NameAsc");
             if (field.value === "" || isDefaultSort) field.disabled = true;
         });
         form.submit();
@@ -23,7 +23,7 @@
         });
     });
 
-    document.querySelectorAll("select[data-autosubmit]").forEach(function (select) {
+    document.querySelectorAll("select[data-autosubmit], input[data-autosubmit]").forEach(function (select) {
         select.addEventListener("change", function () {
             if (select.form) cleanAndSubmit(select.form);
         });

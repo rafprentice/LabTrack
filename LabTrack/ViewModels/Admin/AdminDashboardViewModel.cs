@@ -32,7 +32,7 @@ public class AdminDashboardViewModel
     /// <summary>Card 2: items currently out with borrowers.</summary>
     public int CurrentlyBorrowed { get; set; }
 
-    /// <summary>Card 2 pill: borrowed items due back today.</summary>
+    /// <summary>Card 2 pill: borrowed requests still out that are due back tonight (9:00 PM).</summary>
     public int DueToday { get; set; }
 
     /// <summary>Card 3 (rose): borrow requests waiting for a lab's approval.</summary>
@@ -41,8 +41,11 @@ public class AdminDashboardViewModel
     /// <summary>Card 4: items past their due date and not yet returned.</summary>
     public int OverdueReturns { get; set; }
 
-    /// <summary>Card 4 pill: borrowed items due within the next 7 days.</summary>
-    public int DueThisWeek { get; set; }
+    /// <summary>Card 4 pill: requests returned today.</summary>
+    public int ReturnedToday { get; set; }
+
+    /// <summary>Daily return deadline shown on the cards, e.g. "9:00 PM".</summary>
+    public string ReturnTimeLabel { get; set; } = "9:00 PM";
 
     // ---------- "Borrow Requests" monthly chart ----------
     public MonthlyTrend BorrowTrend { get; set; } = MonthlyTrend.Empty(DateTime.Today.Year);

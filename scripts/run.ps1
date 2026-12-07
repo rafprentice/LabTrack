@@ -7,8 +7,15 @@
   If Windows blocks the script, run it like this instead:
     powershell -ExecutionPolicy Bypass -File .\scripts\run.ps1
 
+  Load demo accounts, labs, equipment and borrow requests (first time only):
+    powershell -ExecutionPolicy Bypass -File .\scripts\run.ps1 -Demo
+
   Stop the app with Ctrl + C.
 #>
+param(
+    [switch]$Demo
+)
+
 $ErrorActionPreference = "Stop"
 
 $repoRoot = Split-Path $PSScriptRoot -Parent
@@ -35,12 +42,19 @@ Write-Host ""
 Write-Host "LabTrack is starting..." -ForegroundColor Cyan
 Write-Host "  Open:         $url/Admin/Dashboard   (Ctrl + click)"
 Write-Host "  Admin login:  admin@labtrack.local  /  Admin@12345"
+if ($Demo) {
+    Write-Host "  Demo data:    ON (loads once). Demo accounts use the password Demo@12345" -ForegroundColor Yellow
+}
 Write-Host "  Stop:         Ctrl + C"
 Write-Host ""
 
 # Run from inside the project folder so the SQLite file (app.db) is created there.
 Push-Location $project
 try {
+    if ($Demo) { $env:SeedDemoData = "true" }
     & dotnet run --launch-profile http
 }
-finally { Pop-Location }
+finally {
+    Remove-Item Env:\SeedDemoData -ErrorAction SilentlyContinue
+    Pop-Location
+}

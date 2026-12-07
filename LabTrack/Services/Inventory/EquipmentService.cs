@@ -283,9 +283,17 @@ public class EquipmentService : IEquipmentService
         var check = await ValidateCommonAsync(form, scope, existingId: id, ct);
         if (check is not null) return check;
 
-        if (form.LaboratoryId != entity.LaboratoryId && entity.BorrowedQuantity > 0)
-            return ServiceResult.Fail(nameof(form.LaboratoryId),
-                "This equipment can't move to another laboratory while some units are borrowed.");
+        if (form.LaboratoryId != entity.LaboratoryId)
+        {
+            if (entity.BorrowedQuantity > 0)
+                return ServiceResult.Fail(nameof(form.LaboratoryId),
+                    "This equipment can't move to another laboratory while some units are borrowed.");
+
+            // Each request belongs to one lab; moving an item would mix up past requests.
+            if (await _db.BorrowRequestItems.AnyAsync(i => i.EquipmentId == id, ct))
+                return ServiceResult.Fail(nameof(form.LaboratoryId),
+                    "This equipment has borrowing history in its current laboratory, so it can't be moved. Add it to the other laboratory as a new item instead.");
+        }
 
         var stock = EquipmentRules.ChangeTotal(entity.TotalQuantity, entity.AvailableQuantity, form.TotalQuantity!.Value);
         if (!stock.Ok) return ServiceResult.Fail(nameof(form.TotalQuantity), stock.Error!);
@@ -345,6 +353,11 @@ public class EquipmentService : IEquipmentService
         if (entity.BorrowedQuantity > 0)
             return ServiceResult.Fail("",
                 $"“{entity.Name}” can't be deleted while {entity.BorrowedQuantity} {(entity.BorrowedQuantity == 1 ? "unit is" : "units are")} borrowed.");
+
+        // Past borrow requests point to this item, so deleting it would erase history.
+        if (await _db.BorrowRequestItems.AnyAsync(i => i.EquipmentId == id, ct))
+            return ServiceResult.Fail("",
+                $"“{entity.Name}” has borrowing history, so it can't be deleted. Set its condition to Damaged or Under Maintenance to stop lending it.");
 
         var photo = entity.PhotoPath;
         _db.Equipment.Remove(entity);
