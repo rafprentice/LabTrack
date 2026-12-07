@@ -5,6 +5,7 @@ using LabTrack.Data;
 using LabTrack.Helpers;
 using LabTrack.Models;
 using LabTrack.Services.Admin;
+using LabTrack.Services.Notifications;
 using LabTrack.ViewModels;
 using LabTrack.ViewModels.Inventory;
 using LabTrack.ViewModels.Returns;
@@ -34,12 +35,14 @@ public class ReturnsService : IReturnsService
     private readonly ApplicationDbContext _db;
     private readonly TimeProvider _clock;
     private readonly BorrowingOptions _options;
+    private readonly IAdminAlerts _alerts;
 
-    public ReturnsService(ApplicationDbContext db, TimeProvider clock, IOptions<BorrowingOptions> options)
+    public ReturnsService(ApplicationDbContext db, TimeProvider clock, IOptions<BorrowingOptions> options, IAdminAlerts alerts)
     {
         _db = db;
         _clock = clock;
         _options = options.Value;
+        _alerts = alerts;
     }
 
     private IQueryable<BorrowRequest> RequestsFor(UserScope scope) =>
@@ -411,6 +414,10 @@ public class ReturnsService : IReturnsService
         }
 
         await _db.SaveChangesAsync(ct);
+
+        await _alerts.NotifyAsync(NotificationType.ReminderSent, $"Reminder sent for {reference}",
+            who => $"{who} reminded {request.Borrower} to return {items} to {request.Laboratory} ({late} late).",
+            $"/BorrowRequests/Details/{request.Id}", ct);
         return new(FollowUpOutcome.Sent,
             $"Reminder sent to {request.Borrower}{(orgTold ? " (the lab's organization was told too)" : "")}.");
     }

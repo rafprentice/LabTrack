@@ -4,7 +4,7 @@ namespace LabTrack.Models;
 
 /// <summary>
 /// An in-app message for one user, e.g. "Return the Digital Multimeter before 9:00 PM".
-/// Students and organizations will see these in their portals (bell icon).
+/// The Admin and organizations see theirs under the bell icon; students will see theirs in their portal.
 /// </summary>
 public class Notification
 {
@@ -27,11 +27,18 @@ public class Notification
     public BorrowRequest? BorrowRequest { get; set; }
 
     /// <summary>
-    /// Who sent it by hand (the Admin or the lab's Organization, from Returns &amp; Overdue).
-    /// Null = sent automatically by LabTrack.
+    /// Who sent it by hand (the Admin or the lab's Organization, from Returns &amp; Overdue),
+    /// or who did the thing an Admin alert is about. Null = sent automatically by LabTrack.
     /// </summary>
     public string? SenderId { get; set; }
     public ApplicationUser? Sender { get; set; }
+
+    /// <summary>
+    /// Page to open when the notification is clicked, e.g. "/Users/Details/abc" or "/Equipment/Details/5".
+    /// Null = the borrow request's page (if any), otherwise the Notifications page.
+    /// </summary>
+    [MaxLength(300)]
+    public string? Link { get; set; }
 
     public DateTime CreatedAt { get; set; }
 
@@ -46,5 +53,12 @@ public enum NotificationType
     Overdue,         // sent once the deadline passes
     RequestUpdate,   // approved, rejected, etc.
     OverdueFollowUp, // extra reminder sent by hand from Returns & Overdue (at most once an hour)
-    AccountUpdate    // the Admin approved the account, etc.
+    AccountUpdate,   // the Admin approved the account, etc.
+
+    // ---- Admin alerts (sent to every Admin except the one who did it) ----
+    NewAccount,       // a student signed up, or an organization signed up and waits for approval
+    AccountChange,    // an account was approved, rejected, deactivated, reactivated or edited, or its password reset
+    EquipmentChange,  // equipment added, edited or deleted
+    LaboratoryChange, // laboratory added, edited or deleted
+    ReminderSent      // a laboratory sent an overdue borrower a reminder
 }

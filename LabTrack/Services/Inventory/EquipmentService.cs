@@ -5,6 +5,7 @@ using LabTrack.Data;
 using LabTrack.Helpers;
 using LabTrack.Models;
 using LabTrack.Services.Admin;
+using LabTrack.Services.Notifications;
 using LabTrack.ViewModels;
 using LabTrack.ViewModels.Inventory;
 using Microsoft.EntityFrameworkCore;
@@ -36,12 +37,14 @@ public class EquipmentService : IEquipmentService
     private readonly ApplicationDbContext _db;
     private readonly IPhotoStorage _photos;
     private readonly TimeProvider _clock;
+    private readonly IAdminAlerts _alerts;
 
-    public EquipmentService(ApplicationDbContext db, IPhotoStorage photos, TimeProvider clock)
+    public EquipmentService(ApplicationDbContext db, IPhotoStorage photos, TimeProvider clock, IAdminAlerts alerts)
     {
         _db = db;
         _photos = photos;
         _clock = clock;
+        _alerts = alerts;
     }
 
     // ---------------------------------------------------------------- permissions
@@ -272,8 +275,16 @@ public class EquipmentService : IEquipmentService
             throw;
         }
 
+        var lab = await LabNameAsync(entity.LaboratoryId, ct);
+        await _alerts.NotifyAsync(NotificationType.EquipmentChange, "Equipment added",
+            who => $"{who} added {entity.Name} ({AlertText.Units(entity.TotalQuantity)}) to {lab}.",
+            $"/Equipment/Details/{entity.Id}", ct);
+
         return ServiceResult.Ok(entity.Id);
     }
+
+    private async Task<string> LabNameAsync(int labId, CancellationToken ct) =>
+        await _db.Laboratories.Where(l => l.Id == labId).Select(l => l.Name).FirstOrDefaultAsync(ct) ?? "a laboratory";
 
     public async Task<ServiceResult> UpdateAsync(int id, EquipmentFormViewModel form, UserScope scope, CancellationToken ct = default)
     {
@@ -304,6 +315,7 @@ public class EquipmentService : IEquipmentService
             if (photoError is not null) return ServiceResult.Fail(nameof(form.Photo), photoError);
         }
 
+        var before = (entity.Name, entity.TotalQuantity, entity.Condition, Lab: await LabNameAsync(entity.LaboratoryId, ct));
         var oldPhoto = entity.PhotoPath;
         string? newPhoto = null;
         try
@@ -342,6 +354,18 @@ public class EquipmentService : IEquipmentService
         if (oldPhoto != entity.PhotoPath)
             _photos.Delete(oldPhoto);
 
+        var labNow = await LabNameAsync(entity.LaboratoryId, ct);
+        var changes = AlertText.Changes(
+            ("name", before.Name, entity.Name),
+            ("quantity", before.TotalQuantity.ToString(), entity.TotalQuantity.ToString()),
+            ("condition", EquipmentRules.Label(before.Condition), EquipmentRules.Label(entity.Condition)),
+            ("laboratory", before.Lab, labNow));
+        await _alerts.NotifyAsync(NotificationType.EquipmentChange, "Equipment updated",
+            who => changes.Length == 0
+                ? $"{who} edited the details of {entity.Name} in {labNow}."
+                : $"{who} edited {before.Name} in {before.Lab}: {changes}.",
+            $"/Equipment/Details/{entity.Id}", ct);
+
         return ServiceResult.Ok(entity.Id);
     }
 
@@ -360,9 +384,13 @@ public class EquipmentService : IEquipmentService
                 $"“{entity.Name}” has borrowing history, so it can't be deleted. Set its condition to Damaged or Under Maintenance to stop lending it.");
 
         var photo = entity.PhotoPath;
+        var (name, units, lab) = (entity.Name, entity.TotalQuantity, await LabNameAsync(entity.LaboratoryId, ct));
         _db.Equipment.Remove(entity);
         await _db.SaveChangesAsync(ct);
         _photos.Delete(photo);
+
+        await _alerts.NotifyAsync(NotificationType.EquipmentChange, "Equipment deleted",
+            who => $"{who} deleted {name} ({AlertText.Units(units)}) from {lab}.", null, ct);
 
         return ServiceResult.Ok(id);
     }

@@ -1,0 +1,23 @@
+@model LabTrack.ViewModels.Notifications.NotificationBellViewModel
+@using LabTrack.Helpers
+@*
+    The bell in the top bar. Click it to open the latest notifications; click one to open what it is about.
+    wwwroot/js/admin-layout.js opens/closes the panel and refreshes it (Notifications/Bell) when it opens.
+*@
+<div class="relative" data-bell data-bell-url="@Url.Action("Bell", "Notifications")">
+    <button type="button" data-bell-toggle
+            class="relative rounded-full p-2 text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-700 aria-expanded:bg-blue-50 aria-expanded:text-royal"
+            aria-haspopup="true" aria-expanded="false" aria-controls="bell-panel"
+            aria-label="@(Model.Unread > 0 ? $"Notifications, {Model.Unread} unread" : "Notifications")">
+        @Icons.Render("bell", "size-5")
+        <span data-bell-count
+              class="absolute -right-0.5 -top-0.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-rose-500 px-1 text-[10px] font-bold leading-none text-white ring-2 ring-white @(Model.Unread == 0 ? "hidden" : "")">@(Model.Unread > 99 ? "99+" : Model.Unread.ToString())</span>
+    </button>
+
+    <div id="bell-panel" data-bell-panel role="dialog" aria-label="Notifications"
+         class="absolute right-0 top-full z-50 mt-2 hidden w-[24rem] overflow-hidden rounded-2xl border border-slate-100 bg-white shadow-xl shadow-slate-900/10 max-sm:fixed max-sm:inset-x-3 max-sm:top-16 max-sm:mt-0 max-sm:w-auto">
+        <div data-bell-body>
+            <partial name="~/Views/Shared/Components/NotificationBell/_BellBody.cshtml" model="Model" />
+        </div>
+    </div>
+</div>

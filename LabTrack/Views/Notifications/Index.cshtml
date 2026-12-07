@@ -1,0 +1,104 @@
+@model LabTrack.ViewModels.Notifications.NotificationsPageViewModel
+@using System.Globalization
+@using LabTrack.Helpers
+@using LabTrack.Services.Notifications
+@using LabTrack.ViewModels
+@using LabTrack.ViewModels.Notifications
+@{
+    Layout = "_PortalLayout";
+    ViewData["Title"] = "Notifications";
+    ViewData["ActiveNav"] = "";
+
+    var inv = CultureInfo.InvariantCulture;
+    var q = Model.Query;
+    var today = DateOnly.FromDateTime(Model.NowLocal);
+    string? FilterValue(NotificationFilter f) => f == NotificationFilter.All ? null : f.ToString();
+    var pager = PagerViewModel.From(Model.Items, p => Url.Action("Index", new { filter = FilterValue(q.Filter), page = p == 1 ? (int?)null : p }) ?? "#", "notifications");
+    string DayLabel(DateOnly d) => d == today ? "Today" : d == today.AddDays(-1) ? "Yesterday" : d.ToString(d.Year == today.Year ? "dddd, MMM dd" : "dddd, MMM dd, yyyy", inv);
+    DateOnly? lastDay = null;
+    var tabs = new[] { (NotificationFilter.All, "All", Model.Total), (NotificationFilter.Unread, "Unread", Model.Unread) };
+}
+
+<div class="mx-auto max-w-[1000px] space-y-6">
+
+    <section class="lt-card flex flex-col gap-5 p-6 md:flex-row md:items-center md:justify-between">
+        <div>
+            <p class="text-xs font-semibold uppercase tracking-wider text-royal">Inbox</p>
+            <h1 class="mt-1 text-2xl font-bold tracking-tight text-slate-900">Notifications</h1>
+            <p class="mt-1 max-w-2xl text-sm text-slate-500">
+                @(User.IsInRole("Admin")
+                    ? "New sign-ups, account changes, equipment and laboratory changes, and reminders sent by the laboratories. Click one to open it."
+                    : "Overdue items in your laboratories, reminders and account updates. Click one to open it.")
+            </p>
+        </div>
+        @if (Model.Unread > 0)
+        {
+            <form method="post" asp-action="MarkAllRead" class="self-start md:self-auto">
+                <input type="hidden" name="returnUrl" value="@(Context.Request.Path + Context.Request.QueryString)" />
+                <button type="submit" class="lt-btn-secondary whitespace-nowrap">@Icons.Render("check-circle", "size-4") Mark all as read</button>
+            </form>
+        }
+    </section>
+
+    <section class="lt-card overflow-hidden">
+        <nav class="flex gap-1 border-b border-slate-100 px-4 pt-3" aria-label="Show">
+            @foreach (var (filter, label, count) in tabs)
+            {
+                var active = q.Filter == filter;
+                <a href="@Url.Action("Index", new { filter = FilterValue(filter) })"
+                   class="flex items-center gap-2 border-b-2 px-3 pb-3 pt-1 text-sm font-semibold transition-colors @(active ? "border-royal text-royal" : "border-transparent text-slate-500 hover:text-slate-800")"
+                   aria-current="@(active ? "page" : null)">
+                    @label
+                    <span class="rounded-full px-2 py-0.5 text-[11px] @(active ? "bg-blue-50 text-royal" : filter == NotificationFilter.Unread && count > 0 ? "bg-rose-50 text-rose-600" : "bg-slate-100 text-slate-500")">@count.ToString("N0", inv)</span>
+                </a>
+            }
+        </nav>
+
+        @if (Model.Items.Items.Count == 0)
+        {
+            <div class="px-6 py-16 text-center">
+                <span class="mx-auto flex size-14 items-center justify-center rounded-full @(q.Filter == NotificationFilter.Unread ? "bg-emerald-50 text-emerald-600" : "bg-blue-50 text-royal")">@Icons.Render(q.Filter == NotificationFilter.Unread ? "check-circle" : "bell", "size-7")</span>
+                <h2 class="mt-4 text-base font-bold text-slate-900">@(q.Filter == NotificationFilter.Unread ? "You're all caught up" : "No notifications yet")</h2>
+                <p class="mx-auto mt-1 max-w-md text-sm text-slate-500">@(q.Filter == NotificationFilter.Unread ? "Every notification has been read." : "New notifications will show here and under the bell.")</p>
+            </div>
+        }
+        else
+        {
+            <ol class="divide-y divide-slate-100">
+                @foreach (var n in Model.Items.Items)
+                {
+                    var day = DateOnly.FromDateTime(n.AtLocal);
+                    if (day != lastDay)
+                    {
+                        lastDay = day;
+                        <li class="bg-slate-50/80 px-6 py-2 text-[11px] font-semibold uppercase tracking-wider text-slate-500">@DayLabel(day)</li>
+                    }
+                    var (icon, tone) = NotificationLinks.Look(n.Type);
+                    <li>
+                        <form method="post" asp-action="Open" asp-route-id="@n.Id">
+                            <button type="submit" class="flex w-full items-start gap-4 px-6 py-4 text-left transition-colors hover:bg-slate-50 @(n.IsRead ? "" : "bg-blue-50/50")">
+                                <span class="mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-full ring-4 @BorrowUi.ToneCss(tone)">@Icons.Render(icon, "size-4")</span>
+                                <span class="min-w-0 flex-1">
+                                    <span class="flex items-center gap-2">
+                                        <span class="text-sm @(n.IsRead ? "font-medium text-slate-700" : "font-semibold text-slate-900")">@n.Title</span>
+                                        @if (!n.IsRead)
+                                        {
+                                            <span class="rounded-full bg-royal px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-white">New</span>
+                                        }
+                                    </span>
+                                    <span class="mt-0.5 block text-sm text-slate-500">@n.Message</span>
+                                    @if (n.Link is null && !n.IsRead)
+                                    {
+                                        <span class="mt-1 block text-[11px] text-slate-400">Nothing to open — click to mark as read</span>
+                                    }
+                                </span>
+                                <time class="shrink-0 whitespace-nowrap text-xs font-medium text-slate-500" datetime="@n.AtLocal.ToString("yyyy-MM-ddTHH:mm", inv)" title="@DisplayFormat.TimeAgo(n.AtLocal, Model.NowLocal)">@n.AtLocal.ToString("h:mm tt", inv)</time>
+                            </button>
+                        </form>
+                    </li>
+                }
+            </ol>
+        }
+        <partial name="_Pager" model="pager" />
+    </section>
+</div>

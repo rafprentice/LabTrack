@@ -5,6 +5,7 @@ using LabTrack.Services.Accounts;
 using LabTrack.Services.Admin;
 using LabTrack.Services.Borrowing;
 using LabTrack.Services.Inventory;
+using LabTrack.Services.Notifications;
 using LabTrack.Services.Reports;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
@@ -57,6 +58,12 @@ builder.Services.AddHostedService<BorrowReminderService>(); // checks every minu
 // ---------- Reports & Analytics: CSV / PDF reports, Report History, Activity Log ----------
 builder.Services.AddScoped<IReportService, ReportService>();
 builder.Services.AddScoped<IActivityLogService, ActivityLogService>();
+
+// ---------- Notifications (bell) and Settings ----------
+builder.Services.AddHttpContextAccessor(); // Admin alerts know who did the change
+builder.Services.AddScoped<IAdminAlerts, AdminAlerts>();
+builder.Services.AddScoped<INotificationCenter, NotificationCenter>();
+builder.Services.AddScoped<IAccountSettingsService, AccountSettingsService>();
 
 var app = builder.Build();
 

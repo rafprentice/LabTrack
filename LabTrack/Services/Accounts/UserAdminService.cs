@@ -3,6 +3,7 @@ using System.Text;
 using LabTrack.Data;
 using LabTrack.Helpers;
 using LabTrack.Models;
+using LabTrack.Services.Notifications;
 using LabTrack.Services.Admin;
 using LabTrack.Services.Borrowing;
 using LabTrack.Validation;
@@ -50,12 +51,14 @@ public class UserAdminService : IUserAdminService
     private readonly ApplicationDbContext _db;
     private readonly UserManager<ApplicationUser> _users;
     private readonly TimeProvider _clock;
+    private readonly IAdminAlerts _alerts;
 
-    public UserAdminService(ApplicationDbContext db, UserManager<ApplicationUser> users, TimeProvider clock)
+    public UserAdminService(ApplicationDbContext db, UserManager<ApplicationUser> users, TimeProvider clock, IAdminAlerts alerts)
     {
         _db = db;
         _users = users;
         _clock = clock;
+        _alerts = alerts;
     }
 
     // ---------------------------------------------------------------- roles
@@ -361,6 +364,9 @@ public class UserAdminService : IUserAdminService
         if (!saved.Succeeded)
             return new(UserActionOutcome.NotAllowed, string.Join(" ", saved.Errors.Select(e => e.Description)));
         await _db.SaveChangesAsync(ct);
+
+        await _alerts.NotifyAsync(NotificationType.AccountChange, "Account details changed",
+            who => $"{who} edited {user.DisplayName}'s account details.", $"/Users/Details/{user.Id}", ct);
         return new(UserActionOutcome.Done, $"Saved {user.DisplayName}'s details.");
     }
 
@@ -372,8 +378,9 @@ public class UserAdminService : IUserAdminService
         return user is null ? (null, UserRole.None) : (user, await RoleOfAsync(id, await RoleIdsAsync(ct), ct));
     }
 
+    /// <param name="action">For the other Admins' alert: "approved", "rejected", "deactivated", "reactivated".</param>
     private async Task<UserActionResult> SaveStateAsync(ApplicationUser user, AccountState state, string? note, string message,
-                                                       Notification? notice, bool signOut, CancellationToken ct)
+                                                       Notification? notice, bool signOut, string action, CancellationToken ct)
     {
         user.Status = state;
         user.StatusNote = string.IsNullOrWhiteSpace(note) ? null : note.Trim();
@@ -385,6 +392,11 @@ public class UserAdminService : IUserAdminService
         if (!saved.Succeeded)
             return new(UserActionOutcome.NotAllowed, string.Join(" ", saved.Errors.Select(e => e.Description)));
         await _db.SaveChangesAsync(ct);
+
+        var name = UserDirectory.NameOf(user);
+        var reason = user.StatusNote is null ? "" : $" Reason: {user.StatusNote}";
+        await _alerts.NotifyAsync(NotificationType.AccountChange, $"Account {action}",
+            who => $"{who} {action} {name}'s account.{reason}", $"/Users/Details/{user.Id}", ct);
         return new(UserActionOutcome.Done, message);
     }
 
@@ -406,7 +418,7 @@ public class UserAdminService : IUserAdminService
             Message = "Welcome to LabTrack! You can now log in. The Admin will assign your laboratory.",
             CreatedAt = _clock.GetUtcNow().UtcDateTime
         };
-        return await SaveStateAsync(user, AccountState.Active, null, $"Approved {name}. They can log in now.", notice, signOut: false, ct);
+        return await SaveStateAsync(user, AccountState.Active, null, $"Approved {name}. They can log in now.", notice, signOut: false, "approved", ct);
     }
 
     public async Task<StatusChangeViewModel?> GetStatusChangeAsync(string id, bool deactivate, CancellationToken ct = default)
@@ -444,7 +456,7 @@ public class UserAdminService : IUserAdminService
         var name = UserDirectory.NameOf(user);
         if (role != UserRole.Organization || !AccountRules.CanReject(user.Status))
             return new(UserActionOutcome.NotAllowed, $"{name} is not waiting for approval.");
-        return await SaveStateAsync(user, AccountState.Rejected, reason, $"Rejected {name}'s registration.", null, signOut: false, ct);
+        return await SaveStateAsync(user, AccountState.Rejected, reason, $"Rejected {name}'s registration.", null, signOut: false, "rejected", ct);
     }
 
     public async Task<UserActionResult> DeactivateAsync(string id, string? reason, string currentUserId, CancellationToken ct = default)
@@ -456,7 +468,7 @@ public class UserAdminService : IUserAdminService
             return new(UserActionOutcome.NotAllowed, "Only student and organization accounts can be deactivated.");
         if (!AccountRules.CanDeactivate(user.Status))
             return new(UserActionOutcome.NotAllowed, $"{name} is not active.");
-        return await SaveStateAsync(user, AccountState.Deactivated, reason, $"Deactivated {name}. They can't log in until reactivated.", null, signOut: true, ct);
+        return await SaveStateAsync(user, AccountState.Deactivated, reason, $"Deactivated {name}. They can't log in until reactivated.", null, signOut: true, "deactivated", ct);
     }
 
     public async Task<UserActionResult> ReactivateAsync(string id, CancellationToken ct = default)
@@ -466,7 +478,7 @@ public class UserAdminService : IUserAdminService
         var name = UserDirectory.NameOf(user);
         if (role is not (UserRole.Student or UserRole.Organization) || !AccountRules.CanReactivate(user.Status))
             return new(UserActionOutcome.NotAllowed, $"{name} is not deactivated.");
-        return await SaveStateAsync(user, AccountState.Active, null, $"Reactivated {name}. They can log in again.", null, signOut: false, ct);
+        return await SaveStateAsync(user, AccountState.Active, null, $"Reactivated {name}. They can log in again.", null, signOut: false, "reactivated", ct);
     }
 
     // ---------------------------------------------------------------- password
@@ -494,7 +506,11 @@ public class UserAdminService : IUserAdminService
         // A forgotten password often comes with failed attempts: unlock the account too.
         await _users.SetLockoutEndDateAsync(user, null);
         await _users.ResetAccessFailedCountAsync(user);
-        return new(UserActionOutcome.Done, $"New password set for {UserDirectory.NameOf(user)}. Give it to them in person.");
+
+        var name = UserDirectory.NameOf(user);
+        await _alerts.NotifyAsync(NotificationType.AccountChange, "Password reset",
+            who => $"{who} set a new password for {name}.", $"/Users/Details/{user.Id}", ct);
+        return new(UserActionOutcome.Done, $"New password set for {name}. Give it to them in person.");
     }
 
     // ---------------------------------------------------------------- dashboard

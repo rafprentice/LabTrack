@@ -1,6 +1,7 @@
 using LabTrack.Data;
 using LabTrack.Helpers;
 using LabTrack.Models;
+using LabTrack.Services.Notifications;
 using LabTrack.ViewModels.Accounts;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
@@ -23,12 +24,14 @@ public class AccountRegistration : IAccountRegistration
     private readonly UserManager<ApplicationUser> _users;
     private readonly ApplicationDbContext _db;
     private readonly TimeProvider _clock;
+    private readonly IAdminAlerts _alerts;
 
-    public AccountRegistration(UserManager<ApplicationUser> users, ApplicationDbContext db, TimeProvider clock)
+    public AccountRegistration(UserManager<ApplicationUser> users, ApplicationDbContext db, TimeProvider clock, IAdminAlerts alerts)
     {
         _users = users;
         _db = db;
         _clock = clock;
+        _alerts = alerts;
     }
 
     public async Task<RegistrationResult> RegisterAsync(RegisterInput input, CancellationToken ct = default)
@@ -67,6 +70,15 @@ public class AccountRegistration : IAccountRegistration
             await _users.DeleteAsync(user); // don't leave an account without a role
             return new(null, [new("", "Your account could not be created. Please try again.")]);
         }
+
+        if (input.Kind == AccountKind.Organization)
+            await _alerts.NotifyAsync(NotificationType.NewAccount, "Organization waiting for approval",
+                _ => $"{user.DisplayName} (charter {user.CharterCode}) signed up as an organization. Approve or reject it in Users.",
+                $"/Users/Details/{user.Id}", ct);
+        else
+            await _alerts.NotifyAsync(NotificationType.NewAccount, "New student account",
+                _ => $"{user.DisplayName} (ID {user.StudentId}, {user.Course}) signed up as a student.",
+                $"/Users/Details/{user.Id}", ct);
 
         return new(user, []);
     }

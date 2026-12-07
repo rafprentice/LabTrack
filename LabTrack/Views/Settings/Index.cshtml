@@ -1,0 +1,245 @@
+@model LabTrack.ViewModels.Accounts.SettingsViewModel
+@using System.Globalization
+@using LabTrack.Helpers
+@{
+    Layout = "_PortalLayout";
+    ViewData["Title"] = "Settings";
+    ViewData["ActiveNav"] = "Settings";
+
+    var inv = CultureInfo.InvariantCulture;
+    var activeForm = ViewData["Section"] as string;
+    var hasSummaryErrors = !ViewData.ModelState.IsValid && ViewData.ModelState[""]?.Errors.Count > 0;
+}
+
+<div class="mx-auto max-w-[1100px] space-y-6">
+
+    @* ==================== HEADER ==================== *@
+    <section class="lt-card flex flex-col gap-5 p-6 sm:flex-row sm:items-center">
+        <span class="flex size-14 shrink-0 items-center justify-center rounded-2xl bg-royal text-lg font-bold text-white">@DisplayFormat.Initials(Model.Details.Name)</span>
+        <div class="min-w-0 flex-1">
+            <p class="text-xs font-semibold uppercase tracking-wider text-royal">Settings</p>
+            <h1 class="mt-1 truncate text-2xl font-bold tracking-tight text-slate-900">@Model.Details.Name</h1>
+            <p class="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-slate-500">
+                <span class="rounded-full bg-blue-50 px-2.5 py-0.5 text-xs font-semibold text-royal">@Model.RoleLabel</span>
+                <span>@Model.Email</span>
+                @if (Model.CharterCode is not null)
+                {
+                    <span class="text-slate-300">·</span><span>Charter @Model.CharterCode</span>
+                }
+                @if (Model.RegisteredAtLocal is DateTime reg)
+                {
+                    <span class="text-slate-300">·</span><span>Member since @reg.ToString("MMM yyyy", inv)</span>
+                }
+            </p>
+        </div>
+    </section>
+
+    @if (hasSummaryErrors)
+    {
+        <div asp-validation-summary="ModelOnly" class="validation-summary-errors"></div>
+    }
+
+    <div class="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_22rem]">
+        <div class="space-y-6">
+
+            @* ==================== ACCOUNT DETAILS ==================== *@
+            <section id="details" class="lt-card scroll-mt-24 p-6" aria-labelledby="details-title">
+                <div class="flex items-start gap-3">
+                    <span class="flex size-10 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-royal">@Icons.Render("user", "size-5")</span>
+                    <div>
+                        <h2 id="details-title" class="text-base font-bold text-slate-900">Account details</h2>
+                        <p class="text-xs text-slate-500">@(Model.IsAdmin ? "Your name as it shows across LabTrack." : "Your organization's name, email and contact number. The Admin is told when they change.")</p>
+                    </div>
+                </div>
+
+                <form method="post" asp-action="Details" class="mt-6 grid grid-cols-1 gap-5 md:grid-cols-2" novalidate>
+                    <div class="md:col-span-2">
+                        <label asp-for="Details.Name" class="lt-label">@(Model.IsAdmin ? "Display name" : "Organization name")</label>
+                        <input asp-for="Details.Name" class="lt-input" autocomplete="@(Model.IsAdmin ? "name" : "organization")" maxlength="150" />
+                        <span asp-validation-for="Details.Name"></span>
+                    </div>
+
+                    <div>
+                        <label asp-for="Details.Email" class="lt-label">Email (used to log in)</label>
+                        @if (Model.IsAdmin)
+                        {
+                            <input value="@Model.Email" class="lt-input" disabled aria-describedby="admin-email-hint" />
+                            <p id="admin-email-hint" class="lt-hint">The Admin's email is set in the app's configuration (<code class="text-[11px]">SeedAdmin:Email</code>), so it can't be changed here.</p>
+                        }
+                        else
+                        {
+                            <input asp-for="Details.Email" class="lt-input" autocomplete="email" data-email-input data-original="@Model.Email" />
+                            <span asp-validation-for="Details.Email"></span>
+                        }
+                    </div>
+
+                    <div>
+                        <label asp-for="Details.PhoneNumber" class="lt-label">Contact number <span class="font-normal text-slate-400">(optional)</span></label>
+                        <input asp-for="Details.PhoneNumber" class="lt-input" autocomplete="tel" inputmode="tel" placeholder="0917 123 4567" />
+                        <span asp-validation-for="Details.PhoneNumber"></span>
+                    </div>
+
+                    @if (!Model.IsAdmin)
+                    {
+                        @* Shown when the email is changed (and after a failed save). *@
+                        var showPassword = activeForm == "details" && ViewData.ModelState.ContainsKey("Details.CurrentPassword");
+                        <div class="md:col-span-2 @(showPassword ? "" : "hidden")" data-email-password>
+                            <div class="rounded-xl border border-amber-200 bg-amber-50/60 p-4">
+                                <label asp-for="Details.CurrentPassword" class="lt-label">Current password</label>
+                                <input asp-for="Details.CurrentPassword" class="lt-input bg-white md:max-w-sm" autocomplete="current-password" />
+                                <span asp-validation-for="Details.CurrentPassword"></span>
+                                <p class="lt-hint">Needed to change your email, because the email is how you log in.</p>
+                            </div>
+                        </div>
+                    }
+
+                    <div class="flex items-center justify-end gap-2 border-t border-slate-100 pt-5 md:col-span-2">
+                        <a asp-action="Index" class="lt-btn-secondary">Cancel</a>
+                        <button type="submit" class="lt-btn-primary">@Icons.Render("check-circle", "size-4") Save details</button>
+                    </div>
+                </form>
+            </section>
+
+            @* ==================== PASSWORD ==================== *@
+            <section id="password" class="lt-card scroll-mt-24 p-6" aria-labelledby="password-title">
+                <div class="flex items-start gap-3">
+                    <span class="flex size-10 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-royal">@Icons.Render("lock", "size-5")</span>
+                    <div>
+                        <h2 id="password-title" class="text-base font-bold text-slate-900">Change password</h2>
+                        <p class="text-xs text-slate-500">At least 8 characters with upper and lower case letters, a number and a symbol. Other devices are logged out.</p>
+                    </div>
+                </div>
+
+                <form method="post" asp-action="Password" class="mt-6 grid grid-cols-1 gap-5 md:grid-cols-2" novalidate>
+                    <div class="md:col-span-2 md:max-w-[calc(50%-0.625rem)]">
+                        <label asp-for="Password.CurrentPassword" class="lt-label"></label>
+                        <div class="relative">
+                            <input asp-for="Password.CurrentPassword" class="lt-input pr-16" autocomplete="current-password" />
+                            <button type="button" class="absolute inset-y-0 right-0 px-4 text-xs font-semibold text-royal hover:text-royal-dark" data-password-toggle="Password_CurrentPassword">Show</button>
+                        </div>
+                        <span asp-validation-for="Password.CurrentPassword"></span>
+                    </div>
+                    <div>
+                        <label asp-for="Password.NewPassword" class="lt-label"></label>
+                        <div class="relative">
+                            <input asp-for="Password.NewPassword" class="lt-input pr-16" autocomplete="new-password" data-strength-source />
+                            <button type="button" class="absolute inset-y-0 right-0 px-4 text-xs font-semibold text-royal hover:text-royal-dark" data-password-toggle="Password_NewPassword">Show</button>
+                        </div>
+                        <div class="mt-2 h-1.5 overflow-hidden rounded-full bg-slate-100"><div class="h-full w-0 rounded-full transition-all" data-strength-bar></div></div>
+                        <p class="lt-hint" data-strength-label>Use at least 8 characters.</p>
+                        <span asp-validation-for="Password.NewPassword"></span>
+                    </div>
+                    <div>
+                        <label asp-for="Password.ConfirmPassword" class="lt-label"></label>
+                        <div class="relative">
+                            <input asp-for="Password.ConfirmPassword" class="lt-input pr-16" autocomplete="new-password" />
+                            <button type="button" class="absolute inset-y-0 right-0 px-4 text-xs font-semibold text-royal hover:text-royal-dark" data-password-toggle="Password_ConfirmPassword">Show</button>
+                        </div>
+                        <span asp-validation-for="Password.ConfirmPassword"></span>
+                    </div>
+
+                    <div class="flex items-center justify-end border-t border-slate-100 pt-5 md:col-span-2">
+                        <button type="submit" class="lt-btn-primary">@Icons.Render("check-circle", "size-4") Change password</button>
+                    </div>
+                </form>
+            </section>
+        </div>
+
+        @* ==================== SIDE CARDS ==================== *@
+        <aside class="space-y-6">
+            <section class="lt-card p-6">
+                <div class="flex items-center gap-2">
+                    @Icons.Render("bell", "size-4 text-royal")
+                    <h2 class="text-sm font-bold text-slate-900">Notifications</h2>
+                </div>
+                @if (Model.IsAdmin)
+                {
+                    <p class="mt-2 text-xs leading-relaxed text-slate-500">The bell tells you when:</p>
+                    <ul class="mt-2 space-y-1.5 text-xs text-slate-600">
+                        <li class="flex gap-2">@Icons.Render("user-plus", "mt-px size-3.5 shrink-0 text-slate-400") a student or organization signs up</li>
+                        <li class="flex gap-2">@Icons.Render("users", "mt-px size-3.5 shrink-0 text-slate-400") an account is approved, rejected, deactivated, reactivated, edited or gets a new password</li>
+                        <li class="flex gap-2">@Icons.Render("package", "mt-px size-3.5 shrink-0 text-slate-400") equipment is added, edited or deleted</li>
+                        <li class="flex gap-2">@Icons.Render("building", "mt-px size-3.5 shrink-0 text-slate-400") a laboratory is added, edited or deleted</li>
+                        <li class="flex gap-2">@Icons.Render("send", "mt-px size-3.5 shrink-0 text-slate-400") a laboratory sends an overdue borrower a reminder</li>
+                    </ul>
+                    <p class="mt-3 rounded-lg bg-slate-50 px-3 py-2 text-[11px] leading-relaxed text-slate-500">
+                        @(Model.OtherAdmins == 0
+                            ? "You are the only Admin, so the things you do yourself don't notify anyone."
+                            : $"Things you do yourself notify the other {Model.OtherAdmins} Admin{(Model.OtherAdmins == 1 ? "" : "s")}, not you.")
+                    </p>
+                }
+                else
+                {
+                    <p class="mt-2 text-xs leading-relaxed text-slate-500">The bell tells you when items in your laboratories are overdue, when a reminder is sent for them, and about your account.</p>
+                }
+                <a asp-controller="Notifications" asp-action="Index" class="mt-4 inline-flex items-center gap-1.5 text-xs font-semibold text-royal hover:text-royal-dark">
+                    Open notifications @Icons.Render("arrow-right", "size-3.5")
+                </a>
+            </section>
+
+            @if (Model.IsAdmin)
+            {
+                <section class="lt-card p-6">
+                    <div class="flex items-center gap-2">
+                        @Icons.Render("clock", "size-4 text-royal")
+                        <h2 class="text-sm font-bold text-slate-900">Borrowing rules</h2>
+                    </div>
+                    <dl class="mt-3 space-y-2 text-sm">
+                        <div class="flex items-center justify-between gap-3">
+                            <dt class="text-slate-500">Return deadline</dt>
+                            <dd class="font-semibold text-slate-900">@Model.ReturnTimeLabel, same day</dd>
+                        </div>
+                        <div class="flex items-center justify-between gap-3">
+                            <dt class="text-slate-500">Reminder sent at</dt>
+                            <dd class="font-semibold text-slate-900">@Model.ReminderTimeLabel</dd>
+                        </div>
+                    </dl>
+                    <p class="mt-3 text-[11px] leading-relaxed text-slate-500">Set in <code>appsettings.json</code> under <code>"Borrowing"</code>. Restart the app after changing them.</p>
+                </section>
+            }
+            else
+            {
+                <section class="lt-card p-6">
+                    <div class="flex items-center gap-2">
+                        @Icons.Render("building", "size-4 text-royal")
+                        <h2 class="text-sm font-bold text-slate-900">Your laboratories</h2>
+                    </div>
+                    @if (Model.Laboratories.Count == 0)
+                    {
+                        <p class="mt-2 text-xs text-slate-500">The Admin hasn't assigned a laboratory to you yet.</p>
+                    }
+                    else
+                    {
+                        <ul class="mt-3 space-y-1.5 text-sm text-slate-700">
+                            @foreach (var lab in Model.Laboratories)
+                            {
+                                <li class="flex items-center gap-2"><span class="size-1.5 rounded-full bg-royal"></span>@lab</li>
+                            }
+                        </ul>
+                    }
+                    <p class="mt-3 text-[11px] leading-relaxed text-slate-500">Your charter code and laboratories are managed by the Admin.</p>
+                </section>
+            }
+        </aside>
+    </div>
+</div>
+
+@section Scripts {
+    <script src="~/js/auth.js" asp-append-version="true"></script>
+    <script>
+        // Organization: ask for the current password only when the email is changed.
+        (function () {
+            var email = document.querySelector("[data-email-input]");
+            var box = document.querySelector("[data-email-password]");
+            if (!email || !box) return;
+            var original = (email.getAttribute("data-original") || "").toLowerCase();
+            function update() {
+                var changed = email.value.trim().toLowerCase() !== original;
+                if (changed) box.classList.remove("hidden");
+                else if (!box.querySelector(".field-validation-error")) box.classList.add("hidden");
+            }
+            email.addEventListener("input", update);
+            update();
+        })();
+    </script>
+}

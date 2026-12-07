@@ -1,5 +1,6 @@
 using LabTrack.Data;
 using LabTrack.Models;
+using LabTrack.Services.Notifications;
 using LabTrack.ViewModels.Inventory;
 using Microsoft.EntityFrameworkCore;
 
@@ -24,13 +25,20 @@ public class LaboratoryService : ILaboratoryService
     private readonly ApplicationDbContext _db;
     private readonly IUserDirectory _users;
     private readonly TimeProvider _clock;
+    private readonly IAdminAlerts _alerts;
 
-    public LaboratoryService(ApplicationDbContext db, IUserDirectory users, TimeProvider clock)
+    public LaboratoryService(ApplicationDbContext db, IUserDirectory users, TimeProvider clock, IAdminAlerts alerts)
     {
         _db = db;
         _users = users;
         _clock = clock;
+        _alerts = alerts;
     }
+
+    private Task<string?> OrganizationNameAsync(string? orgId, CancellationToken ct) =>
+        orgId is null
+            ? Task.FromResult<string?>(null)
+            : _db.Users.Where(u => u.Id == orgId).Select(u => u.DisplayName != "" ? u.DisplayName : u.Email).FirstOrDefaultAsync(ct);
 
     private IQueryable<Laboratory> LabsFor(UserScope scope) =>
         scope.IsAdmin ? _db.Laboratories : _db.Laboratories.Where(l => l.OrganizationId == scope.UserId);
@@ -132,6 +140,11 @@ public class LaboratoryService : ILaboratoryService
 
         _db.Laboratories.Add(lab);
         await _db.SaveChangesAsync(ct);
+
+        var org = await OrganizationNameAsync(lab.OrganizationId, ct);
+        await _alerts.NotifyAsync(NotificationType.LaboratoryChange, "Laboratory added",
+            who => $"{who} added the laboratory {lab.Name} ({lab.Code}){(org is null ? "" : $", managed by {org}")}.",
+            $"/Equipment?laboratoryId={lab.Id}", ct);
         return ServiceResult.Ok(lab.Id);
     }
 
@@ -144,6 +157,8 @@ public class LaboratoryService : ILaboratoryService
         var check = await ValidateAsync(form, code, scope, existingId: id, ct);
         if (check is not null) return check;
 
+        var before = (lab.Name, lab.Code, lab.Location, Org: await OrganizationNameAsync(lab.OrganizationId, ct));
+
         lab.Name = form.Name!.Trim();
         lab.Code = code;
         lab.Location = Clean(form.Location);
@@ -152,6 +167,17 @@ public class LaboratoryService : ILaboratoryService
             lab.OrganizationId = Clean(form.OrganizationId); // only Admin can change who manages a lab
 
         await _db.SaveChangesAsync(ct);
+
+        var changes = AlertText.Changes(
+            ("name", before.Name, lab.Name),
+            ("code", before.Code, lab.Code),
+            ("location", before.Location, lab.Location),
+            ("managed by", before.Org, await OrganizationNameAsync(lab.OrganizationId, ct)));
+        await _alerts.NotifyAsync(NotificationType.LaboratoryChange, "Laboratory updated",
+            who => changes.Length == 0
+                ? $"{who} edited the details of {lab.Name}."
+                : $"{who} edited {before.Name}: {changes}.",
+            $"/Equipment?laboratoryId={lab.Id}", ct);
         return ServiceResult.Ok(lab.Id);
     }
 
@@ -168,8 +194,12 @@ public class LaboratoryService : ILaboratoryService
         if (await _db.BorrowRequests.AnyAsync(r => r.LaboratoryId == id, ct))
             return ServiceResult.Fail("", $"{lab.Name} has borrowing history, so it can't be deleted.");
 
+        var (name, labCode) = (lab.Name, lab.Code);
         _db.Laboratories.Remove(lab);
         await _db.SaveChangesAsync(ct);
+
+        await _alerts.NotifyAsync(NotificationType.LaboratoryChange, "Laboratory deleted",
+            who => $"{who} deleted the laboratory {name} ({labCode}).", null, ct);
         return ServiceResult.Ok(id);
     }
 

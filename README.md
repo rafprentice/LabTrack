@@ -174,5 +174,6 @@ More details: docs/BORROW-REQUESTS.md
 | Returns & Overdue | [docs/RETURNS-OVERDUE.md](docs/RETURNS-OVERDUE.md) |
 | Users, Log In, Register | [docs/USERS.md](docs/USERS.md) |
 | Reports & Analytics | [docs/REPORTS.md](docs/REPORTS.md) |
+| Notifications & Settings | [docs/NOTIFICATIONS-SETTINGS.md](docs/NOTIFICATIONS-SETTINGS.md) |
 
 ![Returns & Overdue](docs/screenshots/returns-overdue.png)

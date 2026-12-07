@@ -36,6 +36,7 @@ public static class DemoDataSeeder
             await SeedBorrowingAsync(users, db, config, clock, options, logger);
 
         await SeedUsersAsync(users, clock, logger);
+        await SeedAdminAlertsAsync(db, clock, logger);
     }
 
     private static async Task SeedBorrowingAsync(UserManager<ApplicationUser> users, ApplicationDbContext db, IConfiguration config,
@@ -124,6 +125,80 @@ public static class DemoDataSeeder
             });
             logger.LogInformation("Demo account {Email} ({State}) added.", user.Email, extra.State);
         }
+    }
+
+    /// <summary>
+    /// Notifications demo: fills the Admin's bell from what is already in the database (organizations waiting
+    /// for approval, students who signed up in the last 2 weeks, reminders the laboratories sent). Once.
+    /// </summary>
+    public static async Task SeedAdminAlertsAsync(ApplicationDbContext db, TimeProvider clock, ILogger logger)
+    {
+        var roles = await db.Roles.Select(r => new { r.Id, r.Name }).ToListAsync();
+        string? RoleId(string name) => roles.FirstOrDefault(r => r.Name == name)?.Id;
+        var adminRole = RoleId(DbSeeder.AdminRole);
+        var orgRole = RoleId(DbSeeder.OrganizationRole) ?? "-";
+        var studentRole = RoleId(DbSeeder.StudentRole) ?? "-";
+        if (adminRole is null) return;
+
+        var admins = await db.UserRoles.Where(ur => ur.RoleId == adminRole).Select(ur => ur.UserId).ToListAsync();
+        if (admins.Count == 0) return;
+        var hasAlerts = await db.Notifications.AnyAsync(n => admins.Contains(n.UserId)
+            && (n.Type == NotificationType.NewAccount || n.Type == NotificationType.AccountChange || n.Type == NotificationType.EquipmentChange
+                || n.Type == NotificationType.LaboratoryChange || n.Type == NotificationType.ReminderSent));
+        if (hasAlerts)
+        {
+            logger.LogInformation("Notifications demo data is already loaded.");
+            return;
+        }
+
+        var nowUtc = clock.GetUtcNow().UtcDateTime;
+        var alerts = new List<(DateTime At, NotificationType Type, string Title, string Message, string Link, string? SenderId)>();
+
+        var people = await db.Users
+            .Where(u => u.RegisteredAt != null)
+            .Select(u => new
+            {
+                u.Id, u.DisplayName, u.CharterCode, u.StudentId, u.Course, u.Status, At = u.RegisteredAt!.Value,
+                IsOrg = db.UserRoles.Any(ur => ur.UserId == u.Id && ur.RoleId == orgRole),
+                IsStudent = db.UserRoles.Any(ur => ur.UserId == u.Id && ur.RoleId == studentRole)
+            })
+            .ToListAsync();
+        foreach (var p in people.Where(p => p.IsOrg && p.Status == AccountState.Pending))
+            alerts.Add((p.At, NotificationType.NewAccount, "Organization waiting for approval",
+                $"{p.DisplayName} (charter {p.CharterCode}) signed up as an organization. Approve or reject it in Users.", $"/Users/Details/{p.Id}", null));
+        foreach (var p in people.Where(p => p.IsStudent && p.At >= nowUtc.AddDays(-14)))
+            alerts.Add((p.At, NotificationType.NewAccount, "New student account",
+                $"{p.DisplayName} (ID {p.StudentId}, {p.Course}) signed up as a student.", $"/Users/Details/{p.Id}", null));
+
+        var reminders = await db.Notifications
+            .Where(n => n.Type == NotificationType.OverdueFollowUp && n.SenderId != null && n.BorrowRequestId != null
+                     && n.UserId == n.BorrowRequest!.BorrowerId
+                     && db.UserRoles.Any(ur => ur.UserId == n.SenderId && ur.RoleId == orgRole))
+            .Select(n => new
+            {
+                n.CreatedAt, n.SenderId, RequestId = n.BorrowRequestId!.Value,
+                Sender = n.Sender!.DisplayName, Borrower = n.User!.DisplayName, Lab = n.BorrowRequest!.Laboratory!.Name
+            })
+            .ToListAsync();
+        foreach (var r in reminders)
+            alerts.Add((r.CreatedAt, NotificationType.ReminderSent, $"Reminder sent for {BorrowRequest.FormatReference(r.RequestId)}",
+                $"{r.Sender} reminded {r.Borrower} to return the items borrowed from {r.Lab}.", $"/BorrowRequests/Details/{r.RequestId}", r.SenderId));
+
+        foreach (var adminId in admins)
+            foreach (var a in alerts)
+                db.Notifications.Add(new Notification
+                {
+                    UserId = adminId,
+                    Type = a.Type,
+                    Title = a.Title,
+                    Message = a.Message,
+                    Link = a.Link,
+                    SenderId = a.SenderId,
+                    CreatedAt = a.At,
+                    ReadAt = a.At < nowUtc.AddDays(-2) ? a.At.AddHours(1) : null // older ones already read
+                });
+        await db.SaveChangesAsync();
+        logger.LogInformation("Notifications demo data loaded: {Count} alerts for the Admin.", alerts.Count);
     }
 
     private static void ApplyProfile(ApplicationUser user, DemoDataPlan.StudentProfile p)

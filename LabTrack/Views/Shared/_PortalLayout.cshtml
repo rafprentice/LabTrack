@@ -5,9 +5,9 @@
     The menu changes with the logged-in user's role.
     Pages can set:
       ViewData["Title"]                 page title
-      ViewData["ActiveNav"]             "Dashboard", "Equipment", "BorrowRequests", "Returns", "Users", "Reports"
-      ViewData["UnreadNotifications"]   int, shows the blue dot when > 0
+      ViewData["ActiveNav"]             "Dashboard", "Equipment", "BorrowRequests", "Returns", "Users", "Reports", "Settings"
       ViewData["UserDisplayName"]       optional; otherwise the logged-in user's name is used
+    The bell (unread count + dropdown) is the NotificationBell view component.
 *@
 @{
     var activeNav = ViewData["ActiveNav"] as string ?? "Dashboard";
@@ -21,7 +21,6 @@
     var displayName = string.IsNullOrWhiteSpace(userName) ? "Admin" : userName;
     var roleLabel = ViewData["UserRoleLabel"] as string ?? (isAdmin ? "Administrator" : "Organization");
     var avatarUrl = ViewData["UserAvatarUrl"] as string;
-    var unread = ViewData["UnreadNotifications"] as int? ?? 0;
     var portalLabel = isAdmin ? "Admin Portal" : "Lab Portal";
 
     var mainNav = isAdmin
@@ -98,12 +97,9 @@
         <div class="border-t border-white/15 px-4 py-4">
             <ul class="space-y-1">
                 <li>
-                    <a asp-controller="Account" asp-action="Profile" class="@navBase @navIdle">
-                        @Icons.Render("user", "size-[18px] shrink-0") <span>Profile</span>
-                    </a>
-                </li>
-                <li>
-                    <a asp-controller="Account" asp-action="Settings" class="@navBase @navIdle">
+                    <a asp-controller="Settings" asp-action="Index"
+                       class="@navBase @(activeNav == "Settings" ? navActive : navIdle)"
+                       aria-current="@(activeNav == "Settings" ? "page" : null)">
                         @Icons.Render("settings", "size-[18px] shrink-0") <span>Settings</span>
                     </a>
                 </li>
@@ -145,20 +141,13 @@
                 </div>
 
                 <div class="ml-auto flex items-center gap-3 sm:gap-5">
-                    <!-- Notifications -->
-                    <button type="button" class="relative rounded-full p-2 text-slate-500 hover:bg-slate-100 hover:text-slate-700"
-                            aria-label="@(unread > 0 ? $"{unread} unread notifications" : "Notifications")">
-                        @Icons.Render("bell", "size-5")
-                        @if (unread > 0)
-                        {
-                            <span class="absolute right-1.5 top-1.5 size-2 rounded-full bg-royal ring-2 ring-white"></span>
-                        }
-                    </button>
+                    <!-- Notifications (bell + dropdown) -->
+                    @await Component.InvokeAsync("NotificationBell")
 
                     <span class="hidden h-8 w-px bg-slate-200 sm:block"></span>
 
-                    <!-- Logged-in user -->
-                    <div class="flex items-center gap-3">
+                    <!-- Logged-in user (opens Settings) -->
+                    <a asp-controller="Settings" asp-action="Index" class="-mx-2 flex items-center gap-3 rounded-xl px-2 py-1 transition-colors hover:bg-slate-50" title="Settings">
                         @if (!string.IsNullOrWhiteSpace(avatarUrl))
                         {
                             <img src="@avatarUrl" alt="" class="size-9 rounded-full object-cover ring-2 ring-blue-50" />
@@ -173,7 +162,7 @@
                             <p class="text-sm font-semibold text-slate-900">@displayName</p>
                             <p class="text-xs text-slate-500">@roleLabel</p>
                         </div>
-                    </div>
+                    </a>
                 </div>
             </div>
         </header>
