@@ -17,6 +17,7 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser>
     public DbSet<BorrowRequest> BorrowRequests => Set<BorrowRequest>();
     public DbSet<BorrowRequestItem> BorrowRequestItems => Set<BorrowRequestItem>();
     public DbSet<Notification> Notifications => Set<Notification>();
+    public DbSet<ReportRun> ReportRuns => Set<ReportRun>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
@@ -146,6 +147,23 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser>
                 .OnDelete(DeleteBehavior.SetNull);
 
             note.HasIndex(n => new { n.UserId, n.ReadAt });
+        });
+
+        // ---------- ReportRun: Report History on the Reports page ----------
+        builder.Entity<ReportRun>(run =>
+        {
+            // Stored as readable text, e.g. "BorrowingLog", "Pdf", "First"
+            run.Property(r => r.Report).HasConversion<string>().HasMaxLength(30);
+            run.Property(r => r.Format).HasConversion<string>().HasMaxLength(10);
+            run.Property(r => r.Term).HasConversion<string>().HasMaxLength(20);
+
+            run.HasOne(r => r.GeneratedBy)
+               .WithMany()
+               .HasForeignKey(r => r.GeneratedById)
+               .OnDelete(DeleteBehavior.SetNull); // the report stays in the history
+
+            run.HasIndex(r => r.GeneratedAt);
+            run.HasIndex(r => r.GeneratedById);
         });
     }
 }

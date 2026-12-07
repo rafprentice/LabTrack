@@ -5,6 +5,7 @@ using LabTrack.Services.Accounts;
 using LabTrack.Services.Admin;
 using LabTrack.Services.Borrowing;
 using LabTrack.Services.Inventory;
+using LabTrack.Services.Reports;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 
@@ -52,6 +53,10 @@ builder.Services.AddScoped<IBorrowRequestService, BorrowRequestService>();
 builder.Services.AddScoped<IReturnsService, ReturnsService>();
 builder.Services.AddScoped<IBorrowNotifier, BorrowNotifier>();
 builder.Services.AddHostedService<BorrowReminderService>(); // checks every minute for 8 PM reminders and 9 PM overdue notices
+
+// ---------- Reports & Analytics: CSV / PDF reports, Report History, Activity Log ----------
+builder.Services.AddScoped<IReportService, ReportService>();
+builder.Services.AddScoped<IActivityLogService, ActivityLogService>();
 
 var app = builder.Build();
 

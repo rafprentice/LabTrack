@@ -1,0 +1,174 @@
+@model LabTrack.ViewModels.Reports.ActivityLogViewModel
+@using System.Globalization
+@using LabTrack.Helpers
+@using LabTrack.Models
+@using LabTrack.Services.Reports
+@using LabTrack.ViewModels
+@using LabTrack.ViewModels.Reports
+@{
+    Layout = "_PortalLayout";
+    ViewData["Title"] = "Activity Log";
+    ViewData["ActiveNav"] = "Reports";
+
+    var inv = CultureInfo.InvariantCulture;
+    var q = Model.Query;
+    var now = Model.NowLocal;
+    var today = DateOnly.FromDateTime(now);
+    string? TermValue(AcademicTerm t) => t == AcademicTerm.WholeYear ? null : t.ToString();
+    string? KindValue(ActivityKind k) => k == ActivityKind.All ? null : k.ToString();
+    object Route(ActivityKind? kind = null, int page = 1) => new { ay = q.Ay, term = TermValue(q.Term), kind = KindValue(kind ?? q.Kind), q = q.Q, page = page == 1 ? (int?)null : page };
+    var pager = PagerViewModel.From(Model.Entries, p => Url.Action("AuditLogs", Route(page: p)) ?? "#", "entries");
+    var terms = new[] { AcademicTerm.WholeYear, AcademicTerm.First, AcademicTerm.Second, AcademicTerm.Summer };
+    var kinds = Model.IsAdmin
+        ? new[] { ActivityKind.All, ActivityKind.Borrowing, ActivityKind.Returns, ActivityKind.Accounts, ActivityKind.Reports }
+        : new[] { ActivityKind.All, ActivityKind.Borrowing, ActivityKind.Returns, ActivityKind.Reports };
+    var total = Model.Counts.Values.Sum();
+    string DayLabel(DateOnly d) => d == today ? "Today" : d == today.AddDays(-1) ? "Yesterday" : d.ToString(d.Year == today.Year ? "dddd, MMM dd" : "dddd, MMM dd, yyyy", inv);
+    DateOnly? lastDay = null;
+}
+
+<div class="mx-auto max-w-[1400px] space-y-6">
+
+    @* ==================== HEADER ==================== *@
+    <section class="lt-card flex flex-col gap-5 p-6 md:flex-row md:items-center md:justify-between">
+        <div>
+            <a asp-action="Index" asp-route-ay="@q.Ay" asp-route-term="@TermValue(q.Term)" class="inline-flex items-center gap-1 text-xs font-semibold uppercase tracking-wider text-royal hover:text-royal-dark">
+                @Icons.Render("arrow-left", "size-3.5") Reports
+            </a>
+            <h1 class="mt-1 text-2xl font-bold tracking-tight text-slate-900">Activity Log</h1>
+            <p class="mt-1 max-w-2xl text-sm text-slate-500">
+                @(Model.IsAdmin
+                    ? "Everything that happened in LabTrack, newest first: borrow requests, returns and reminders, accounts, and reports."
+                    : "Everything that happened in your laboratories, newest first: borrow requests, returns and reminders, and your reports.")
+            </p>
+        </div>
+        <a href="@Url.Action("ExportAuditLogs", Route())" class="lt-btn-secondary self-start md:self-auto">
+            @Icons.Render("download", "size-4") Export CSV
+        </a>
+    </section>
+
+    <section class="lt-card overflow-hidden">
+        <nav class="no-scrollbar flex gap-1 overflow-x-auto border-b border-slate-100 px-4 pt-3" aria-label="Activity types">
+            @foreach (var kind in kinds)
+            {
+                var active = q.Kind == kind;
+                var count = kind == ActivityKind.All ? total : Model.Counts.GetValueOrDefault(kind);
+                <a href="@Url.Action("AuditLogs", Route(kind))"
+                   class="flex shrink-0 items-center gap-2 border-b-2 px-3 pb-3 pt-1 text-sm font-semibold transition-colors @(active ? "border-royal text-royal" : "border-transparent text-slate-500 hover:text-slate-800")"
+                   aria-current="@(active ? "page" : null)">
+                    @ActivityUi.Label(kind)
+                    <span class="rounded-full px-2 py-0.5 text-[11px] @(active ? "bg-blue-50 text-royal" : "bg-slate-100 text-slate-500")">@count.ToString("N0", inv)</span>
+                </a>
+            }
+        </nav>
+
+        <form method="get" asp-action="AuditLogs" data-clean-get
+              class="grid grid-cols-1 gap-3 border-b border-slate-100 p-5 md:grid-cols-2 xl:grid-cols-[minmax(0,2fr)_repeat(2,minmax(0,1fr))_auto]">
+            @if (q.Kind != ActivityKind.All)
+            {
+                <input type="hidden" name="kind" value="@q.Kind" />
+            }
+            <label class="relative block">
+                <span class="sr-only">Search</span>
+                <span class="pointer-events-none absolute inset-y-0 left-3.5 flex items-center text-slate-400">@Icons.Render("search", "size-4")</span>
+                <input type="search" name="q" value="@q.Q" placeholder="Name, BR number, laboratory, report…" class="lt-input pl-10" />
+            </label>
+            <select name="ay" class="lt-input" aria-label="Academic year" data-autosubmit>
+                @foreach (var y in Model.AvailableYears)
+                {
+                    <option value="@y" selected="@(y == q.Ay)">@AcademicCalendar.YearLabel(y)</option>
+                }
+            </select>
+            <select name="term" class="lt-input" aria-label="Semester" data-autosubmit>
+                @foreach (var t in terms)
+                {
+                    <option value="@(TermValue(t) ?? "")" selected="@(t == q.Term)">@AcademicCalendar.TermLabel(t)</option>
+                }
+            </select>
+            <div class="flex items-center gap-2">
+                <button type="submit" class="lt-btn-primary w-full xl:w-auto">Search</button>
+                @if (q.Q is not null)
+                {
+                    <a href="@Url.Action("AuditLogs", new { ay = q.Ay, term = TermValue(q.Term), kind = KindValue(q.Kind) })" class="lt-btn-secondary" title="Clear search">
+                        @Icons.Render("x", "size-4")<span class="xl:sr-only">Clear</span>
+                    </a>
+                }
+            </div>
+        </form>
+
+        <p class="flex items-start gap-2 border-b border-slate-100 bg-slate-50/70 px-5 py-2.5 text-xs text-slate-500">
+            @Icons.Render("calendar", "mt-px size-3.5 shrink-0 text-slate-400")
+            <span>
+                <span class="font-semibold text-slate-700">@Model.PeriodLabel</span>.
+                @if (Model.IsAdmin)
+                {
+                    @:For accounts, only each account's latest status change is kept.
+                }
+            </span>
+        </p>
+
+        @if (Model.Entries.Items.Count == 0)
+        {
+            <div class="px-6 py-16 text-center">
+                <span class="mx-auto flex size-14 items-center justify-center rounded-full bg-blue-50 text-royal">@Icons.Render(q.Q is null ? "history" : "search", "size-7")</span>
+                <h2 class="mt-4 text-base font-bold text-slate-900">@(q.Q is null ? "Nothing happened in this period" : "Nothing matches")</h2>
+                <p class="mx-auto mt-1 max-w-md text-sm text-slate-500">@(q.Q is null ? "Choose another academic year or semester." : "Try another name, BR number or word, or clear the search.")</p>
+            </div>
+        }
+        else
+        {
+            <ol class="divide-y divide-slate-100">
+                @foreach (var e in Model.Entries.Items)
+                {
+                    var day = DateOnly.FromDateTime(e.AtLocal);
+                    if (day != lastDay)
+                    {
+                        lastDay = day;
+                        <li class="bg-slate-50/80 px-6 py-2 text-[11px] font-semibold uppercase tracking-wider text-slate-500">@DayLabel(day)</li>
+                    }
+                    <li class="flex items-start gap-4 px-6 py-3.5 hover:bg-slate-50/60">
+                        <span class="mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-full ring-4 @BorrowUi.ToneCss(e.Tone)">@Icons.Render(ActivityUi.Icon(e.Kind), "size-4")</span>
+                        <div class="min-w-0 flex-1">
+                            <p class="text-sm text-slate-600">
+                                <span class="font-semibold text-slate-900">@e.Actor</span>
+                                @e.Action
+                                @if (e.RequestId is int rid && e.Target == e.Reference)
+                                {
+                                    <a asp-controller="BorrowRequests" asp-action="Details" asp-route-id="@rid" class="font-semibold text-royal hover:underline">@e.Target</a>
+                                }
+                                else if (e.UserId is string uid && Model.IsAdmin)
+                                {
+                                    <a asp-controller="Users" asp-action="Details" asp-route-id="@uid" class="font-semibold text-royal hover:underline">@e.Target</a>
+                                }
+                                else
+                                {
+                                    <span class="font-semibold text-royal">@e.Target</span>
+                                }
+                                @e.Trailing
+                            </p>
+                            <p class="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs text-slate-400">
+                                <span>@ActivityUi.Label(e.Kind)</span>
+                                @if (e.RequestId is int id2 && e.Reference is not null && e.Target != e.Reference)
+                                {
+                                    <span class="text-slate-300">·</span>
+                                    <a asp-controller="BorrowRequests" asp-action="Details" asp-route-id="@id2" class="font-mono font-semibold text-royal hover:underline">@e.Reference</a>
+                                }
+                                @if (e.RunId is int runId)
+                                {
+                                    <span class="text-slate-300">·</span>
+                                    <a asp-action="Print" asp-route-id="@runId" target="_blank" class="font-semibold text-royal hover:underline">Open report</a>
+                                }
+                            </p>
+                        </div>
+                        <time class="shrink-0 whitespace-nowrap text-xs font-medium text-slate-500" datetime="@e.AtLocal.ToString("yyyy-MM-ddTHH:mm", inv)" title="@e.AtLocal.ToString("MMM dd, yyyy h:mm tt", inv)">@e.AtLocal.ToString("h:mm tt", inv)</time>
+                    </li>
+                }
+            </ol>
+        }
+        <partial name="_Pager" model="pager" />
+    </section>
+</div>
+
+@section Scripts {
+    <script src="~/js/inventory.js" asp-append-version="true"></script>
+}

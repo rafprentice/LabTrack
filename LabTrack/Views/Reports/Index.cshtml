@@ -1,0 +1,497 @@
+@model LabTrack.ViewModels.Reports.ReportsPageViewModel
+@using System.Globalization
+@using LabTrack.Helpers
+@using LabTrack.Models
+@using LabTrack.Services.Reports
+@using LabTrack.ViewModels
+@using LabTrack.ViewModels.Admin
+@using LabTrack.ViewModels.Reports
+@{
+    Layout = "_PortalLayout";
+    ViewData["Title"] = "Reports & Analytics";
+    ViewData["ActiveNav"] = "Reports";
+
+    var inv = CultureInfo.InvariantCulture;
+    var k = Model.Kpis;
+    var now = Model.NowLocal;
+    var ay = Model.AcademicYear;
+    var term = Model.Term;
+    var termShort = term == AcademicTerm.WholeYear ? "this academic year" : $"the {AcademicCalendar.TermLabel(term).ToLowerInvariant()}";
+    var pastShort = AcademicCalendar.Label(ay - 1, term).Split(" (")[0];
+    var pager = PagerViewModel.From(Model.History, p => (Url.Action("Index", new { ay, term = term == AcademicTerm.WholeYear ? null : term.ToString(), page = p }) ?? "#") + "#report-history", "reports");
+
+    var maxBar = Math.Max(1, Model.Months.Count == 0 ? 0 : Model.Months.Max(m => Math.Max(m.Current, m.Past)));
+    var statusTotal = Model.Statuses.Sum(s => s.Count);
+    string Plural(int n, string one, string many) => n == 1 ? one : many;
+    string StatusLabel(BorrowStatus s) => s switch
+    {
+        BorrowStatus.Pending => "Pending approval",
+        BorrowStatus.Approved => "Approved, not picked up",
+        BorrowStatus.Borrowed => "Borrowed (still out)",
+        BorrowStatus.Overdue => "Overdue (still out)",
+        _ => s.ToString()
+    };
+    var terms = new[] { AcademicTerm.WholeYear, AcademicTerm.First, AcademicTerm.Second, AcademicTerm.Summer };
+    var (periodFrom, periodTo) = AcademicCalendar.Range(ay, term);
+    var today = DateOnly.FromDateTime(now);
+    var notStarted = periodFrom > today;
+}
+
+<div class="mx-auto max-w-[1400px] space-y-6">
+
+    @* ==================== HEADER ==================== *@
+    <section class="lt-card p-6">
+        <div class="flex flex-col gap-5 xl:flex-row xl:items-start xl:justify-between">
+            <div>
+                <div class="flex items-center gap-2">
+                    <p class="text-xs font-semibold uppercase tracking-wider text-royal">Analytics</p>
+                    <span class="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-600">
+                        @Icons.Render("clock", "size-3") As of @now.ToString("MMM dd, h:mm tt", inv)
+                    </span>
+                </div>
+                <h1 class="mt-1 text-2xl font-bold tracking-tight text-slate-900">Reports &amp; Analytics</h1>
+                <p class="mt-1 max-w-2xl text-sm text-slate-500">
+                    @(Model.IsAdmin
+                        ? "Borrowing across all laboratories by academic year (August to May). Download any report as a CSV for Excel, or as a PDF."
+                        : "Borrowing in your laboratories by academic year (August to May). Download any report as a CSV for Excel, or as a PDF.")
+                </p>
+                @if (!Model.IsAdmin)
+                {
+                    <p class="mt-2 inline-flex items-center gap-1.5 text-xs font-medium text-slate-500">@Icons.Render("building", "size-3.5 text-slate-400") @Model.ScopeLabel</p>
+                }
+            </div>
+
+            <div class="flex flex-col gap-3 sm:flex-row sm:items-center">
+                <form method="get" asp-action="Index" data-clean-get class="flex items-center gap-2" aria-label="Period">
+                    <span class="text-slate-400">@Icons.Render("calendar", "size-4")</span>
+                    <select name="ay" class="lt-input w-auto py-2" aria-label="Academic year" data-autosubmit>
+                        @foreach (var y in Model.AvailableYears)
+                        {
+                            <option value="@y" selected="@(y == ay)">@AcademicCalendar.YearLabel(y)</option>
+                        }
+                    </select>
+                    <select name="term" class="lt-input w-auto py-2" aria-label="Semester" data-autosubmit data-default="WholeYear">
+                        @foreach (var t in terms)
+                        {
+                            <option value="@t" selected="@(t == term)">@AcademicCalendar.TermLabel(t)</option>
+                        }
+                    </select>
+                    <noscript><button type="submit" class="lt-btn-secondary py-2">Show</button></noscript>
+                </form>
+
+                <form method="post" asp-action="Generate" class="flex items-center gap-2" data-report-form>
+                    <input type="hidden" name="Report" value="@ReportKind.Summary" />
+                    <input type="hidden" name="Ay" value="@ay" />
+                    <input type="hidden" name="Term" value="@term" />
+                    <button type="submit" name="Format" value="Csv" class="lt-btn-secondary whitespace-nowrap py-2" title="Download this page's figures as a CSV file">
+                        @Icons.Render("download", "size-4") Export CSV
+                    </button>
+                    <button type="submit" name="Format" value="Pdf" formtarget="_blank" class="lt-btn-primary whitespace-nowrap py-2" title="Open a print page — choose Save as PDF">
+                        @Icons.Render("printer", "size-4") Export PDF
+                    </button>
+                </form>
+            </div>
+        </div>
+
+        <div class="mt-5 flex flex-col gap-2 border-t border-slate-100 pt-4 text-xs text-slate-500 md:flex-row md:items-center md:justify-between">
+            <p class="flex items-center gap-1.5">
+                <span class="font-semibold text-slate-700">@Model.PeriodLabel</span>
+                <span class="text-slate-300">·</span>
+                <span>compared with @pastShort</span>
+            </p>
+            <a asp-action="AuditLogs" asp-route-ay="@ay" asp-route-term="@(term == AcademicTerm.WholeYear ? null : term.ToString())"
+               class="inline-flex items-center gap-1.5 font-semibold text-royal hover:text-royal-dark">
+                @Icons.Render("history", "size-3.5") Activity log
+            </a>
+        </div>
+    </section>
+
+    @if (notStarted)
+    {
+        <div class="flex items-center gap-3 rounded-2xl border border-blue-100 bg-blue-50 px-5 py-3 text-sm font-medium text-royal" role="status">
+            @Icons.Render("calendar", "size-5 shrink-0")
+            <span>This period starts on @periodFrom.ToString("MMMM d, yyyy", inv), so there is nothing to show yet.</span>
+        </div>
+    }
+
+    @* ==================== KPI CARDS ==================== *@
+    <section class="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-4" aria-label="Summary">
+        <article class="rounded-2xl bg-gradient-to-br from-blue-600 to-blue-800 p-5 text-white shadow-sm">
+            <div class="flex items-start justify-between">
+                <span class="flex size-10 items-center justify-center rounded-xl bg-white/15">@Icons.Render("clipboard", "size-5")</span>
+                <span class="inline-flex items-center gap-1 rounded-full bg-white/15 px-2.5 py-1 text-xs font-semibold" title="Compared with @pastShort (@k.PreviousRequests.ToString("N0", inv) @Plural(k.PreviousRequests, "request", "requests"))">
+                    @if (k.RequestsChangePercent is int change)
+                    {
+                        @Icons.Render(change < 0 ? "trending-down" : "trending-up", "size-3.5")
+                        @($"{(change > 0 ? "+" : "")}{change}% vs last year")
+                    }
+                    else
+                    {
+                        @:No data last year
+                    }
+                </span>
+            </div>
+            <p class="mt-5 text-xs font-semibold uppercase tracking-wider text-blue-100">Borrow Requests</p>
+            <p class="mt-1 flex items-baseline gap-1.5">
+                <span class="text-3xl font-bold">@k.Requests.ToString("N0", inv)</span>
+                <span class="text-sm text-blue-100">in @termShort</span>
+            </p>
+        </article>
+
+        <article class="lt-card p-5">
+            <div class="flex items-start justify-between">
+                <span class="flex size-10 items-center justify-center rounded-xl bg-blue-50 text-royal">@Icons.Render("package", "size-5")</span>
+                <span class="rounded-full bg-blue-50 px-2.5 py-1 text-xs font-semibold text-royal">@k.PickedUp.ToString("N0", inv) @Plural(k.PickedUp, "request", "requests") picked up</span>
+            </div>
+            <p class="mt-5 text-xs font-semibold uppercase tracking-wider text-slate-500">Units Lent</p>
+            <p class="mt-1 flex items-baseline gap-1.5">
+                <span class="text-3xl font-bold text-slate-900">@k.UnitsLent.ToString("N0", inv)</span>
+                <span class="text-sm text-slate-500">@Plural(k.UnitsLent, "unit", "units") of equipment</span>
+            </p>
+        </article>
+
+        <article class="lt-card p-5">
+            <div class="flex items-start justify-between">
+                <span class="flex size-10 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600">@Icons.Render("percent", "size-5")</span>
+                @if (k.Returned == 0)
+                {
+                    <span class="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-600">No returns yet</span>
+                }
+                else
+                {
+                    <span class="rounded-full @(k.ReturnedOnTime == k.Returned ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-700") px-2.5 py-1 text-xs font-semibold">
+                        @k.ReturnedOnTime.ToString("N0", inv) of @k.Returned.ToString("N0", inv) returns
+                    </span>
+                }
+            </div>
+            <p class="mt-5 text-xs font-semibold uppercase tracking-wider text-slate-500">On-Time Returns</p>
+            <p class="mt-1 flex items-baseline gap-1.5">
+                <span class="text-3xl font-bold text-slate-900">@(k.OnTimePercent is int pct ? $"{pct}%" : "—")</span>
+                <span class="text-sm text-slate-500">returned by the deadline</span>
+            </p>
+        </article>
+
+        <article class="lt-card p-5">
+            <div class="flex items-start justify-between">
+                <span class="flex size-10 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600">@Icons.Render("users", "size-5")</span>
+                @if (k.OverdueNow > 0)
+                {
+                    <a asp-controller="Returns" asp-action="Index" class="rounded-full bg-rose-50 px-2.5 py-1 text-xs font-semibold text-rose-600 hover:bg-rose-100">@k.OverdueNow.ToString("N0", inv) overdue now</a>
+                }
+                else
+                {
+                    <span class="rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700">None overdue</span>
+                }
+            </div>
+            <p class="mt-5 text-xs font-semibold uppercase tracking-wider text-slate-500">Borrowers</p>
+            <p class="mt-1 flex items-baseline gap-1.5">
+                <span class="text-3xl font-bold text-slate-900">@k.Borrowers.ToString("N0", inv)</span>
+                <span class="text-sm text-slate-500">@k.StudentBorrowers.ToString("N0", inv) @Plural(k.StudentBorrowers, "student", "students") · @k.OrganizationBorrowers.ToString("N0", inv) @Plural(k.OrganizationBorrowers, "org", "orgs")</span>
+            </p>
+        </article>
+    </section>
+
+    @* ==================== MONTHLY CHART + STATUS ==================== *@
+    <section class="grid grid-cols-1 gap-6 xl:grid-cols-3">
+        <article class="lt-card p-6 xl:col-span-2">
+            <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                <div>
+                    <h2 class="text-base font-bold text-slate-900">Borrow Requests per Month</h2>
+                    <p class="text-xs text-slate-500">By borrow date, compared with the same month last academic year.</p>
+                </div>
+                <div class="flex items-center gap-4 text-xs text-slate-500">
+                    <span class="inline-flex items-center gap-1.5"><span class="size-2.5 rounded-sm bg-royal"></span>@AcademicCalendar.YearLabel(ay)</span>
+                    <span class="inline-flex items-center gap-1.5"><span class="size-2.5 rounded-sm bg-blue-200"></span>@AcademicCalendar.YearLabel(ay - 1)</span>
+                </div>
+            </div>
+
+            <div class="mt-6 flex h-56 gap-3" role="img" aria-label="Requests per month: @string.Join(", ", Model.Months.Select(m => $"{m.Label} {m.Current} (last year {m.Past})"))">
+                <div class="flex flex-col justify-between pb-6 text-right text-[11px] text-slate-400" aria-hidden="true">
+                    <span>@maxBar.ToString("N0", inv)</span>
+                    <span>@((maxBar / 2.0).ToString(maxBar % 2 == 0 ? "N0" : "N1", inv))</span>
+                    <span>0</span>
+                </div>
+                <div class="relative flex min-w-0 flex-1 items-end gap-1 border-b border-l border-slate-100 pl-1 sm:gap-2 sm:pl-2" aria-hidden="true">
+                    @foreach (var m in Model.Months)
+                    {
+                        var future = m.Month > today;
+                        <div class="flex h-full min-w-0 flex-1 flex-col justify-end" title="@AcademicCalendar.MonthLabel(m.Month): @m.Current.ToString("N0", inv) (last year @m.Past.ToString("N0", inv))">
+                            <div class="flex flex-1 items-end justify-center gap-1">
+                                <div class="flex h-full w-1/3 max-w-6 flex-col justify-end">
+                                    @if (m.Current > 0)
+                                    {
+                                        <span class="mb-1 text-center text-[9px] font-semibold text-royal sm:text-[10px]">@m.Current</span>
+                                    }
+                                    <div class="rounded-t-md bg-royal" style="height:@((m.Current * 100.0 / maxBar).ToString("0.##", inv))%"></div>
+                                </div>
+                                <div class="flex h-full w-1/3 max-w-6 flex-col justify-end">
+                                    <div class="rounded-t-md bg-blue-200" style="height:@((m.Past * 100.0 / maxBar).ToString("0.##", inv))%"></div>
+                                </div>
+                            </div>
+                            <span class="mt-2 h-4 truncate text-center text-[10px] font-medium sm:text-[11px] @(future ? "text-slate-300" : "text-slate-500")">@m.Label</span>
+                        </div>
+                    }
+                </div>
+            </div>
+        </article>
+
+        <article class="lt-card p-6">
+            <h2 class="text-base font-bold text-slate-900">Requests by Status</h2>
+            <p class="text-xs text-slate-500">Where this period's @statusTotal.ToString("N0", inv) @Plural(statusTotal, "request is", "requests are") now.</p>
+            <ul class="mt-5 space-y-3.5">
+                @foreach (var s in Model.Statuses)
+                {
+                    var (_, dot) = BorrowUi.StatusBadge(s.Status);
+                    var share = statusTotal == 0 ? 0 : s.Count * 100.0 / statusTotal;
+                    <li>
+                        <div class="flex items-center justify-between text-sm">
+                            <span class="flex items-center gap-2 text-slate-600"><span class="size-2 rounded-full @dot"></span>@StatusLabel(s.Status)</span>
+                            <span class="font-semibold text-slate-900">@s.Count.ToString("N0", inv)</span>
+                        </div>
+                        <div class="mt-1.5 h-1.5 overflow-hidden rounded-full bg-slate-100">
+                            <div class="h-full rounded-full @dot" style="width:@share.ToString("0.##", inv)%"></div>
+                        </div>
+                    </li>
+                }
+            </ul>
+        </article>
+    </section>
+
+    @* ==================== TOP EQUIPMENT + LABORATORIES ==================== *@
+    <section class="grid grid-cols-1 gap-6 xl:grid-cols-2">
+        <article class="lt-card p-6">
+            <div class="flex items-start justify-between gap-3">
+                <div>
+                    <h2 class="text-base font-bold text-slate-900">Most Borrowed Equipment</h2>
+                    <p class="text-xs text-slate-500">Top 5 by units lent in @termShort (picked-up requests).</p>
+                </div>
+                <span class="flex size-9 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-royal">@Icons.Render("trending-up", "size-4")</span>
+            </div>
+            @if (Model.TopItems.Count == 0)
+            {
+                <div class="py-10 text-center">
+                    <p class="text-sm font-semibold text-slate-700">Nothing lent yet</p>
+                    <p class="mt-1 text-xs text-slate-500">Equipment shows here once borrowers pick it up.</p>
+                </div>
+            }
+            else
+            {
+                <ol class="mt-5 space-y-4">
+                    @foreach (var t in Model.TopItems)
+                    {
+                        <li class="flex items-center gap-3">
+                            <span class="flex size-7 shrink-0 items-center justify-center rounded-lg text-xs font-bold @(t.Rank == 1 ? "bg-royal text-white" : "bg-slate-100 text-slate-600")">@t.Rank</span>
+                            <div class="min-w-0 flex-1">
+                                <div class="flex items-baseline justify-between gap-3">
+                                    <p class="truncate text-sm font-semibold text-slate-900" title="@t.Name">@t.Name</p>
+                                    <p class="shrink-0 text-sm font-bold text-slate-900">@t.Units.ToString("N0", inv) <span class="text-xs font-medium text-slate-400">@Plural(t.Units, "unit", "units")</span></p>
+                                </div>
+                                <div class="mt-1.5 h-1.5 overflow-hidden rounded-full bg-slate-100">
+                                    <div class="h-full rounded-full bg-royal" style="width:@t.Percent%"></div>
+                                </div>
+                                <p class="mt-1 truncate text-xs text-slate-400">@t.Laboratory · borrowed @t.Times.ToString("N0", inv) @Plural(t.Times, "time", "times")</p>
+                            </div>
+                        </li>
+                    }
+                </ol>
+            }
+        </article>
+
+        <article class="lt-card p-6">
+            <div class="flex items-start justify-between gap-3">
+                <div>
+                    <h2 class="text-base font-bold text-slate-900">Laboratory Activity</h2>
+                    <p class="text-xs text-slate-500">Requests, units lent and on-time returns per laboratory.</p>
+                </div>
+                <span class="flex size-9 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-royal">@Icons.Render("building", "size-4")</span>
+            </div>
+            @if (Model.Labs.Count == 0)
+            {
+                <div class="py-10 text-center">
+                    <p class="text-sm font-semibold text-slate-700">No laboratories yet</p>
+                    <p class="mt-1 text-xs text-slate-500">@(Model.IsAdmin ? "Add a laboratory on the Equipment page." : "The Admin hasn't assigned a laboratory to you yet.")</p>
+                </div>
+            }
+            else
+            {
+                <ul class="mt-5 space-y-4">
+                    @foreach (var l in Model.Labs)
+                    {
+                        <li>
+                            <div class="flex items-center justify-between gap-3">
+                                <div class="min-w-0">
+                                    <p class="truncate text-sm font-semibold text-slate-900">@l.Name <span class="font-mono text-xs font-medium text-slate-400">@l.Code</span></p>
+                                    @if (Model.IsAdmin)
+                                    {
+                                        <p class="truncate text-xs text-slate-400">@(l.ManagedBy ?? "No organization assigned")</p>
+                                    }
+                                </div>
+                                <div class="flex shrink-0 items-center gap-1.5 text-xs">
+                                    <span class="rounded-full bg-slate-100 px-2 py-0.5 font-semibold text-slate-600">@l.Requests.ToString("N0", inv) req</span>
+                                    <span class="rounded-full bg-blue-50 px-2 py-0.5 font-semibold text-royal">@l.UnitsLent.ToString("N0", inv) @Plural(l.UnitsLent, "unit", "units")</span>
+                                    <span class="rounded-full px-2 py-0.5 font-semibold @(l.OnTimePercent is null ? "bg-slate-100 text-slate-500" : l.OnTimePercent == 100 ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-700")" title="Returned on time">
+                                        @(l.OnTimePercent is int lp ? $"{lp}% on time" : "no returns")
+                                    </span>
+                                    @if (l.OverdueNow > 0)
+                                    {
+                                        <span class="rounded-full bg-rose-50 px-2 py-0.5 font-semibold text-rose-600">@l.OverdueNow overdue</span>
+                                    }
+                                </div>
+                            </div>
+                            <div class="mt-1.5 h-1.5 overflow-hidden rounded-full bg-slate-100">
+                                <div class="h-full rounded-full bg-royal/70" style="width:@l.Percent%"></div>
+                            </div>
+                        </li>
+                    }
+                </ul>
+            }
+        </article>
+    </section>
+
+    @* ==================== REPORT CATALOG ==================== *@
+    <section class="lt-card p-6" aria-labelledby="catalog-title">
+        <div class="flex flex-col gap-1 sm:flex-row sm:items-end sm:justify-between">
+            <div>
+                <h2 id="catalog-title" class="text-base font-bold text-slate-900">Download a Report</h2>
+                <p class="text-xs text-slate-500">Each report covers <span class="font-semibold text-slate-600">@Model.PeriodLabel</span> (change it at the top). CSV opens in Excel; PDF opens a print page — choose <em>Save as PDF</em>.</p>
+            </div>
+        </div>
+
+        <div class="mt-5 grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+            @foreach (var r in ReportCatalog.All)
+            {
+                var noMonths = r.NeedsMonth && Model.MonthOptions.Count == 0;
+                <form method="post" asp-action="Generate" data-report-form
+                      class="flex flex-col rounded-2xl border border-slate-200 p-5 transition-colors hover:border-blue-200 hover:bg-blue-50/30">
+                    <input type="hidden" name="Report" value="@r.Kind" />
+                    <input type="hidden" name="Ay" value="@ay" />
+                    <input type="hidden" name="Term" value="@term" />
+                    <div class="flex items-start gap-3">
+                        <span class="flex size-10 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-royal">@Icons.Render(r.Icon, "size-5")</span>
+                        <div class="min-w-0">
+                            <p class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">@r.Category</p>
+                            <h3 class="text-sm font-bold text-slate-900">@r.Title</h3>
+                        </div>
+                    </div>
+                    <p class="mt-3 flex-1 text-xs leading-relaxed text-slate-500">@r.Description</p>
+
+                    @if (r.NeedsMonth)
+                    {
+                        <label class="mt-3 block">
+                            <span class="sr-only">Month</span>
+                            <select name="Month" class="lt-input py-2" disabled="@noMonths">
+                                @if (noMonths)
+                                {
+                                    <option value="">No month has started yet</option>
+                                }
+                                @foreach (var m in Model.MonthOptions)
+                                {
+                                    <option value="@m.Value" selected="@(m.Value == Model.DefaultMonth)">@m.Label</option>
+                                }
+                            </select>
+                        </label>
+                    }
+
+                    <div class="mt-4 flex items-center gap-2">
+                        <button type="submit" name="Format" value="Csv" disabled="@noMonths"
+                                class="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50">
+                            @Icons.Render("file-spreadsheet", "size-4") CSV
+                        </button>
+                        <button type="submit" name="Format" value="Pdf" formtarget="_blank" disabled="@noMonths"
+                                class="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-royal px-3 py-2 text-xs font-semibold text-white hover:bg-royal-dark disabled:cursor-not-allowed disabled:opacity-50">
+                            @Icons.Render("printer", "size-4") PDF
+                        </button>
+                    </div>
+                </form>
+            }
+
+            <div class="flex flex-col justify-center rounded-2xl border border-dashed border-slate-200 bg-slate-50/60 p-5 text-xs leading-relaxed text-slate-500">
+                <p class="flex items-center gap-2 text-sm font-semibold text-slate-700">@Icons.Render("history", "size-4 text-slate-400") Saved in Report History</p>
+                <p class="mt-2">Every report you download is listed below with the exact figures it had, so you can download it again later.</p>
+                <p class="mt-2">@(Model.IsAdmin ? "Reports cover all laboratories." : "Your reports cover only your laboratories.")</p>
+            </div>
+        </div>
+    </section>
+
+    @* ==================== REPORT HISTORY ==================== *@
+    <section id="report-history" class="lt-card overflow-hidden scroll-mt-6" data-report-history>
+        <div class="flex flex-col gap-1 p-6 pb-4 sm:flex-row sm:items-end sm:justify-between">
+            <div>
+                <h2 class="text-base font-bold text-slate-900">Report History</h2>
+                <p class="text-xs text-slate-500">@(Model.IsAdmin ? "Reports generated by you and the laboratories, newest first." : "Reports you generated, newest first.")</p>
+            </div>
+        </div>
+
+        @if (Model.History.Items.Count == 0)
+        {
+            <div class="border-t border-slate-100 px-6 py-12 text-center">
+                <span class="mx-auto flex size-12 items-center justify-center rounded-full bg-blue-50 text-royal">@Icons.Render("file-text", "size-6")</span>
+                <p class="mt-3 text-sm font-semibold text-slate-700">No reports yet</p>
+                <p class="mt-1 text-xs text-slate-500">Download a report above and it will be listed here.</p>
+            </div>
+        }
+        else
+        {
+            <div class="overflow-x-auto">
+                <table class="w-full min-w-[760px] text-sm">
+                    <thead class="bg-slate-50">
+                        <tr class="text-left text-xs font-semibold uppercase tracking-wider text-slate-500">
+                            <th class="py-3 pl-6 pr-4">Report</th>
+                            <th class="px-4 py-3">Generated</th>
+                            <th class="px-4 py-3 text-right">Rows</th>
+                            <th class="px-4 py-3">Format</th>
+                            <th class="py-3 pl-4 pr-6 text-right">Download Again</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-100">
+                        @foreach (var h in Model.History.Items)
+                        {
+                            var info = ReportCatalog.For(h.Report);
+                            <tr class="align-top hover:bg-slate-50/60">
+                                <td class="py-3.5 pl-6 pr-4">
+                                    <div class="flex items-start gap-3">
+                                        <span class="flex size-9 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-royal">@Icons.Render(info.Icon, "size-4")</span>
+                                        <div class="min-w-0">
+                                            <p class="font-semibold text-slate-900">@h.Title</p>
+                                            <p class="text-xs text-slate-500">@h.PeriodLabel</p>
+                                        </div>
+                                    </div>
+                                </td>
+                                <td class="px-4 py-3.5">
+                                    <p class="whitespace-nowrap text-slate-700">@h.GeneratedAtLocal.ToString("MMM dd, yyyy · h:mm tt", inv)</p>
+                                    <p class="text-xs text-slate-500">
+                                        by @h.GeneratedBy
+                                        @if (Model.IsAdmin && !h.AllLaboratories)
+                                        {
+                                            <span class="ml-1 rounded-full bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-500" title="Covers only this organization's laboratories">own labs</span>
+                                        }
+                                    </p>
+                                </td>
+                                <td class="px-4 py-3.5 text-right font-semibold text-slate-700">@h.RowCount.ToString("N0", inv)</td>
+                                <td class="px-4 py-3.5">
+                                    <span class="rounded-full px-2 py-0.5 text-[11px] font-bold @(h.Format == ReportFormat.Pdf ? "bg-rose-50 text-rose-600" : "bg-emerald-50 text-emerald-700")">@(h.Format == ReportFormat.Pdf ? "PDF" : "CSV")</span>
+                                </td>
+                                <td class="py-3.5 pl-4 pr-6">
+                                    <div class="flex items-center justify-end gap-2">
+                                        <a asp-action="Download" asp-route-id="@h.Id" class="inline-flex items-center gap-1 whitespace-nowrap rounded-lg bg-slate-100 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-200" title="Download as CSV">
+                                            @Icons.Render("download", "size-3.5") CSV
+                                        </a>
+                                        <a asp-action="Print" asp-route-id="@h.Id" target="_blank" class="inline-flex items-center gap-1 whitespace-nowrap rounded-lg bg-slate-100 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-200" title="Open the print page (Save as PDF)">
+                                            @Icons.Render("printer", "size-3.5") PDF
+                                        </a>
+                                    </div>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+        <partial name="_Pager" model="pager" />
+    </section>
+</div>
+
+@section Scripts {
+    <script src="~/js/inventory.js" asp-append-version="true"></script>
+    <script src="~/js/reports.js" asp-append-version="true"></script>
+}
