@@ -1,0 +1,37 @@
+@model LabTrack.ViewModels.Inventory.LaboratoryRowViewModel
+@using LabTrack.Helpers
+@{
+    Layout = "_PortalLayout";
+    ViewData["Title"] = "Delete Laboratory";
+    ViewData["ActiveNav"] = "Equipment";
+    var blocked = Model.EquipmentTypes > 0;
+}
+
+<div class="mx-auto max-w-xl space-y-6 pt-4">
+    <section class="lt-card p-6 text-center sm:p-8">
+        <span class="mx-auto flex size-14 items-center justify-center rounded-full bg-rose-50 text-rose-600">
+            @Icons.Render(blocked ? "alert-triangle" : "trash", "size-7")
+        </span>
+
+        <h1 class="mt-4 text-xl font-bold text-slate-900">Delete “@Model.Name”?</h1>
+        <p class="mx-auto mt-2 max-w-sm text-sm text-slate-500">
+            Code @Model.Code · @(Model.OrganizationName ?? "Admin-managed"). This can't be undone.
+        </p>
+
+        @if (blocked)
+        {
+            <div class="mt-5 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-left text-sm text-amber-800">
+                This laboratory still has <strong>@Model.EquipmentTypes equipment @(Model.EquipmentTypes == 1 ? "item" : "items")</strong>.
+                Delete them or move them to another laboratory first.
+                <a asp-controller="Equipment" asp-action="Index" asp-route-laboratoryId="@Model.Id" class="mt-1 block font-semibold text-amber-900 underline">View its equipment</a>
+            </div>
+        }
+
+        <form asp-action="Delete" asp-route-id="@Model.Id" method="post" class="mt-6 flex flex-col-reverse gap-3 sm:flex-row sm:justify-center">
+            <a asp-action="Index" class="lt-btn-secondary">Cancel</a>
+            <button type="submit" class="lt-btn-danger" disabled="@blocked">
+                @Icons.Render("trash", "size-4") Delete laboratory
+            </button>
+        </form>
+    </section>
+</div>

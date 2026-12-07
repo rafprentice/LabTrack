@@ -12,6 +12,10 @@ public static class LocalTime
     public static DateTime Now(TimeProvider clock) =>
         TimeZoneInfo.ConvertTime(clock.GetUtcNow(), Manila).DateTime;
 
+    /// <summary>Converts a Philippine date/time to UTC (for database queries).</summary>
+    public static DateTime ToUtc(DateTime local) =>
+        TimeZoneInfo.ConvertTimeToUtc(DateTime.SpecifyKind(local, DateTimeKind.Unspecified), Manila);
+
     /// <summary>Converts a UTC timestamp from the database to Philippine time.</summary>
     public static DateTime FromUtc(DateTime utc) =>
         TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(utc, DateTimeKind.Utc), Manila);

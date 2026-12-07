@@ -1,0 +1,17 @@
+@model string
+@* Tabs shown on the Equipment and Laboratories pages. Model = "Equipment" or "Laboratories". *@
+@{
+    const string tab = "inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition-colors";
+    const string on = "bg-white text-royal shadow-sm";
+    const string off = "text-slate-500 hover:text-slate-800";
+}
+<nav class="inline-flex rounded-xl bg-slate-100 p-1" aria-label="Inventory sections">
+    <a asp-controller="Equipment" asp-action="Index" class="@tab @(Model == "Equipment" ? on : off)"
+       aria-current="@(Model == "Equipment" ? "page" : null)">
+        @LabTrack.Helpers.Icons.Render("package", "size-4") Equipment
+    </a>
+    <a asp-controller="Laboratories" asp-action="Index" class="@tab @(Model == "Laboratories" ? on : off)"
+       aria-current="@(Model == "Laboratories" ? "page" : null)">
+        @LabTrack.Helpers.Icons.Render("flask", "size-4") Laboratories
+    </a>
+</nav>

@@ -1,0 +1,57 @@
+@model LabTrack.ViewModels.PagerViewModel
+@using System.Globalization
+@using LabTrack.Helpers
+@{
+    var inv = CultureInfo.InvariantCulture;
+    const string btn = "inline-flex size-8 items-center justify-center rounded-lg text-xs font-semibold transition-colors";
+    const string idle = "border border-slate-200 bg-white text-slate-600 hover:bg-slate-50";
+    const string off = "border border-slate-100 bg-slate-50 text-slate-300 cursor-not-allowed";
+}
+<div class="flex flex-col gap-3 border-t border-slate-100 bg-slate-50/60 px-6 py-3 text-xs text-slate-500 sm:flex-row sm:items-center sm:justify-between">
+    <p>
+        @if (Model.TotalCount == 0)
+        {
+            <text>Showing 0 of 0 @Model.Noun</text>
+        }
+        else
+        {
+            <text>Showing <span class="font-semibold text-slate-700">@Model.FirstItem.ToString("N0", inv)–@Model.LastItem.ToString("N0", inv)</span>
+            of <span class="font-semibold text-slate-700">@Model.TotalCount.ToString("N0", inv)</span> @Model.Noun</text>
+        }
+    </p>
+    <nav class="flex items-center gap-1.5" aria-label="Pages">
+        @if (Model.Page > 1)
+        {
+            <a href="@Model.UrlFor(Model.Page - 1)" class="@btn @idle" aria-label="Previous page">@Icons.Render("chevron-left", "size-4")</a>
+        }
+        else
+        {
+            <span class="@btn @off" aria-hidden="true">@Icons.Render("chevron-left", "size-4")</span>
+        }
+
+        @foreach (var p in Model.Window)
+        {
+            if (p is null)
+            {
+                <span class="px-1 text-slate-400">…</span>
+            }
+            else if (p == Model.Page)
+            {
+                <span class="@btn bg-royal text-white" aria-current="page">@p</span>
+            }
+            else
+            {
+                <a href="@Model.UrlFor(p.Value)" class="@btn @idle">@p</a>
+            }
+        }
+
+        @if (Model.Page < Model.TotalPages)
+        {
+            <a href="@Model.UrlFor(Model.Page + 1)" class="@btn @idle" aria-label="Next page">@Icons.Render("chevron-right", "size-4")</a>
+        }
+        else
+        {
+            <span class="@btn @off" aria-hidden="true">@Icons.Render("chevron-right", "size-4")</span>
+        }
+    </nav>
+</div>

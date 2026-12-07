@@ -1,0 +1,24 @@
+@using LabTrack.Helpers
+@*
+    One-time message after an action, e.g. TempData["Flash"] = "Equipment deleted.";
+    Optional TempData["FlashType"]: "success" (default), "warning", "error".
+*@
+@{
+    var message = TempData["Flash"] as string;
+    var type = TempData["FlashType"] as string ?? "success";
+    var (css, icon) = type switch
+    {
+        "error" => ("border-rose-200 bg-rose-50 text-rose-700", "alert-triangle"),
+        "warning" => ("border-amber-200 bg-amber-50 text-amber-800", "alert-triangle"),
+        _ => ("border-blue-100 bg-blue-50 text-royal", "check-circle")
+    };
+}
+@if (!string.IsNullOrEmpty(message))
+{
+    <div class="mx-auto mb-6 max-w-[1400px]">
+        <div class="flex items-center gap-3 rounded-2xl border px-5 py-3 text-sm font-medium @css" role="status">
+            @Icons.Render(icon, "size-5 shrink-0")
+            <span>@message</span>
+        </div>
+    </div>
+}

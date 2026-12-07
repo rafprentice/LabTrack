@@ -9,10 +9,14 @@ public class HomeController : Controller
 {
     public IActionResult Index()
     {
-        // Admins land on their dashboard after logging in.
+        // After logging in: Admins land on their dashboard, Organizations on their equipment.
         if (User.IsInRole(DbSeeder.AdminRole))
         {
             return RedirectToAction("Dashboard", "Admin");
+        }
+        if (User.IsInRole(DbSeeder.OrganizationRole))
+        {
+            return RedirectToAction("Index", "Equipment");
         }
 
         return View();

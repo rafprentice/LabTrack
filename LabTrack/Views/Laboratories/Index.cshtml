@@ -1,0 +1,91 @@
+@model LabTrack.ViewModels.Inventory.LaboratoryIndexViewModel
+@using System.Globalization
+@using LabTrack.Helpers
+@{
+    Layout = "_PortalLayout";
+    ViewData["Title"] = "Laboratories";
+    ViewData["ActiveNav"] = "Equipment";
+    var inv = CultureInfo.InvariantCulture;
+}
+
+<div class="mx-auto max-w-[1400px] space-y-6">
+
+    <section class="lt-card flex flex-col gap-5 p-6 md:flex-row md:items-center md:justify-between">
+        <div>
+            <p class="text-xs font-semibold uppercase tracking-wider text-royal">Inventory</p>
+            <h1 class="mt-1 text-2xl font-bold tracking-tight text-slate-900">Laboratories</h1>
+            <p class="mt-1 text-sm text-slate-500">
+                @(Model.IsAdmin
+                    ? "Every laboratory that lends equipment, and the organization that runs it."
+                    : "The laboratories your organization runs.")
+            </p>
+        </div>
+        <a asp-action="Create" class="lt-btn-primary self-start md:self-auto">@Icons.Render("plus", "size-4") Add Laboratory</a>
+    </section>
+
+    <div class="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
+        <partial name="_InventoryTabs" model="@("Laboratories")" />
+        @if (Model.TotalLaboratories > 0)
+        {
+            <form method="get" asp-action="Index" class="relative w-full md:w-80">
+                <span class="pointer-events-none absolute inset-y-0 left-3.5 flex items-center text-slate-400">@Icons.Render("search", "size-4")</span>
+                <input type="search" name="search" value="@Model.Search" placeholder="Search name, code or room…" class="lt-input pl-10" aria-label="Search laboratories" />
+            </form>
+        }
+    </div>
+
+    @if (Model.Items.Count == 0)
+    {
+        <section class="lt-card px-6 py-16 text-center">
+            <span class="mx-auto flex size-14 items-center justify-center rounded-full bg-blue-50 text-royal">@Icons.Render("flask", "size-7")</span>
+            @if (Model.TotalLaboratories == 0)
+            {
+                <h2 class="mt-4 text-base font-bold text-slate-900">No laboratories yet</h2>
+                <p class="mx-auto mt-1 max-w-md text-sm text-slate-500">Add a laboratory such as “Physics Laboratory” or “Computer Laboratory 4”, then add the equipment it lends out.</p>
+                <a asp-action="Create" class="lt-btn-primary mt-5">@Icons.Render("plus", "size-4") Add Laboratory</a>
+            }
+            else
+            {
+                <h2 class="mt-4 text-base font-bold text-slate-900">No laboratories match “@Model.Search”</h2>
+                <a asp-action="Index" class="lt-btn-secondary mt-5">@Icons.Render("undo", "size-4") Clear search</a>
+            }
+        </section>
+    }
+    else
+    {
+        <section class="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3">
+            @foreach (var lab in Model.Items)
+            {
+                <article class="lt-card flex flex-col p-5">
+                    <div class="flex items-start gap-3">
+                        <span class="flex size-11 shrink-0 items-center justify-center rounded-xl bg-royal text-white">@Icons.Render("flask", "size-5")</span>
+                        <div class="min-w-0 flex-1">
+                            <h2 class="truncate text-base font-bold text-slate-900">@lab.Name</h2>
+                            <span class="mt-1 inline-block rounded-md bg-slate-100 px-2 py-0.5 font-mono text-[11px] font-semibold text-slate-600">@lab.Code</span>
+                        </div>
+                    </div>
+
+                    <div class="mt-4 space-y-1.5 text-sm text-slate-600">
+                        <p class="flex items-center gap-2">@Icons.Render("map-pin", "size-4 shrink-0 text-slate-400") <span class="truncate">@(lab.Location ?? "No room set")</span></p>
+                        <p class="flex items-center gap-2">@Icons.Render("building", "size-4 shrink-0 text-slate-400") <span class="truncate">@(lab.OrganizationName ?? "Admin-managed")</span></p>
+                    </div>
+
+                    <div class="mt-4 grid grid-cols-3 gap-2 rounded-xl bg-slate-50 p-3 text-center">
+                        <div><p class="text-lg font-bold text-slate-900">@lab.EquipmentTypes.ToString("N0", inv)</p><p class="text-[11px] text-slate-500">Items</p></div>
+                        <div><p class="text-lg font-bold text-slate-900">@lab.TotalUnits.ToString("N0", inv)</p><p class="text-[11px] text-slate-500">Units</p></div>
+                        <div><p class="text-lg font-bold text-royal">@lab.AvailableUnits.ToString("N0", inv)</p><p class="text-[11px] text-slate-500">Available</p></div>
+                    </div>
+
+                    <div class="mt-4 flex items-center gap-2 border-t border-slate-100 pt-4">
+                        <a asp-controller="Equipment" asp-action="Index" asp-route-laboratoryId="@lab.Id" class="text-sm font-semibold text-royal hover:text-royal-dark">View equipment</a>
+                        <div class="ml-auto flex gap-1">
+                            <a asp-controller="Equipment" asp-action="Create" asp-route-laboratoryId="@lab.Id" class="lt-icon-btn" title="Add equipment to this lab" aria-label="Add equipment to @lab.Name">@Icons.Render("plus", "size-4")</a>
+                            <a asp-action="Edit" asp-route-id="@lab.Id" class="lt-icon-btn" title="Edit" aria-label="Edit @lab.Name">@Icons.Render("pencil", "size-4")</a>
+                            <a asp-action="Delete" asp-route-id="@lab.Id" class="lt-icon-btn hover:bg-rose-50 hover:text-rose-600" title="Delete" aria-label="Delete @lab.Name">@Icons.Render("trash", "size-4")</a>
+                        </div>
+                    </div>
+                </article>
+            }
+        </section>
+    }
+</div>

@@ -1,0 +1,74 @@
+@model LabTrack.ViewModels.Inventory.LaboratoryFormViewModel
+@using LabTrack.Helpers
+@using Microsoft.AspNetCore.Mvc.Rendering
+@{
+    var orgItems = Model.Organizations.Select(o => new SelectListItem(o.Name, o.Id));
+}
+
+<form asp-action="@(Model.IsEdit ? "Edit" : "Create")" asp-route-id="@Model.Id" method="post" novalidate>
+    <div asp-validation-summary="ModelOnly" class="mb-5"></div>
+
+    <section class="lt-card p-6">
+        <div class="grid grid-cols-1 gap-5 sm:grid-cols-3">
+            <div class="sm:col-span-2">
+                <label asp-for="Name" class="lt-label"></label>
+                <input asp-for="Name" class="lt-input" placeholder="e.g. Physics Laboratory" maxlength="100" autocomplete="off" />
+                <span asp-validation-for="Name"></span>
+            </div>
+
+            <div>
+                <label asp-for="Code" class="lt-label"></label>
+                <input asp-for="Code" class="lt-input font-mono uppercase" placeholder="PHY-LAB1" maxlength="20" autocomplete="off" data-uppercase />
+                <span asp-validation-for="Code"></span>
+                <p class="lt-hint">Short and unique. Letters, numbers, dashes.</p>
+            </div>
+
+            <div class="sm:col-span-3">
+                <label asp-for="Location" class="lt-label">Building and room <span class="font-normal text-slate-400">(optional)</span></label>
+                <input asp-for="Location" class="lt-input" placeholder="e.g. Science Building, Room 204" maxlength="120" />
+                <span asp-validation-for="Location"></span>
+            </div>
+
+            <div class="sm:col-span-3">
+                <div class="flex items-end justify-between">
+                    <label asp-for="Description" class="lt-label">Description <span class="font-normal text-slate-400">(optional)</span></label>
+                    <span id="lab-description-count" class="mb-1.5 text-xs text-slate-400"></span>
+                </div>
+                <textarea asp-for="Description" rows="3" maxlength="500" class="lt-input" data-counter="lab-description-count"
+                          placeholder="What the lab is used for, opening hours, contact person…"></textarea>
+                <span asp-validation-for="Description"></span>
+            </div>
+
+            <div class="sm:col-span-3">
+                @if (Model.IsAdmin)
+                {
+                    <label asp-for="OrganizationId" class="lt-label"></label>
+                    <select asp-for="OrganizationId" asp-items="orgItems" class="lt-input">
+                        <option value="">Admin (no organization)</option>
+                    </select>
+                    <span asp-validation-for="OrganizationId"></span>
+                    <p class="lt-hint">
+                        @(Model.Organizations.Count == 0
+                            ? "No organization accounts yet. They appear here once organizations register."
+                            : "The organization that approves borrow requests for this lab.")
+                    </p>
+                }
+                else
+                {
+                    <div class="flex items-center gap-3 rounded-xl bg-blue-50 px-4 py-3 text-sm text-royal">
+                        @Icons.Render("building", "size-5 shrink-0")
+                        Your organization manages this laboratory and approves its borrow requests.
+                    </div>
+                }
+            </div>
+        </div>
+
+        <div class="mt-6 flex flex-col-reverse gap-3 border-t border-slate-100 pt-5 sm:flex-row sm:justify-end">
+            <a asp-action="Index" class="lt-btn-secondary">Cancel</a>
+            <button type="submit" class="lt-btn-primary">
+                @Icons.Render(Model.IsEdit ? "check-circle" : "plus", "size-4")
+                @(Model.IsEdit ? "Save changes" : "Add laboratory")
+            </button>
+        </div>
+    </section>
+</form>

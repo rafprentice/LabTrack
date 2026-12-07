@@ -1,31 +1,46 @@
 @using LabTrack.Helpers
+@inject LabTrack.Services.IUserDirectory Directory
 @*
-    Admin layout: fixed blue sidebar + top bar + content area.
-    A page sets these ViewData values (the dashboard does it for you):
+    Portal layout for Admin and Organization pages: fixed blue sidebar + top bar + content.
+    The menu changes with the logged-in user's role.
+    Pages can set:
       ViewData["Title"]                 page title
       ViewData["ActiveNav"]             "Dashboard", "Equipment", "BorrowRequests", "Returns", "Users", "Reports"
-      ViewData["UserDisplayName"]       logged-in user's name
-      ViewData["UserRoleLabel"]         e.g. "Administrator"
-      ViewData["UserAvatarUrl"]         optional profile picture URL
       ViewData["UnreadNotifications"]   int, shows the blue dot when > 0
+      ViewData["UserDisplayName"]       optional; otherwise the logged-in user's name is used
 *@
 @{
     var activeNav = ViewData["ActiveNav"] as string ?? "Dashboard";
+    var isAdmin = User.IsInRole("Admin");
+
     var userName = ViewData["UserDisplayName"] as string;
+    if (string.IsNullOrWhiteSpace(userName) && User.Identity?.IsAuthenticated == true)
+    {
+        userName = await Directory.GetDisplayNameAsync(User);
+    }
     var displayName = string.IsNullOrWhiteSpace(userName) ? "Admin" : userName;
-    var roleLabel = ViewData["UserRoleLabel"] as string ?? "Administrator";
+    var roleLabel = ViewData["UserRoleLabel"] as string ?? (isAdmin ? "Administrator" : "Organization");
     var avatarUrl = ViewData["UserAvatarUrl"] as string;
     var unread = ViewData["UnreadNotifications"] as int? ?? 0;
+    var portalLabel = isAdmin ? "Admin Portal" : "Lab Portal";
 
-    var mainNav = new[]
-    {
-        (Key: "Dashboard",      Label: "Dashboard",          Icon: "dashboard", Controller: "Admin",          Action: "Dashboard"),
-        (Key: "Equipment",      Label: "Equipment",          Icon: "package",   Controller: "Equipment",      Action: "Index"),
-        (Key: "BorrowRequests", Label: "Borrow Requests",    Icon: "clipboard", Controller: "BorrowRequests", Action: "Index"),
-        (Key: "Returns",        Label: "Returns & Overdue",  Icon: "undo",      Controller: "Returns",        Action: "Index"),
-        (Key: "Users",          Label: "Users",              Icon: "users",     Controller: "Users",          Action: "Index"),
-        (Key: "Reports",        Label: "Reports",            Icon: "chart",     Controller: "Reports",        Action: "Index"),
-    };
+    var mainNav = isAdmin
+        ? new[]
+        {
+            (Key: "Dashboard",      Label: "Dashboard",          Icon: "dashboard", Controller: "Admin",          Action: "Dashboard"),
+            (Key: "Equipment",      Label: "Equipment",          Icon: "package",   Controller: "Equipment",      Action: "Index"),
+            (Key: "BorrowRequests", Label: "Borrow Requests",    Icon: "clipboard", Controller: "BorrowRequests", Action: "Index"),
+            (Key: "Returns",        Label: "Returns & Overdue",  Icon: "undo",      Controller: "Returns",        Action: "Index"),
+            (Key: "Users",          Label: "Users",              Icon: "users",     Controller: "Users",          Action: "Index"),
+            (Key: "Reports",        Label: "Reports",            Icon: "chart",     Controller: "Reports",        Action: "Index"),
+        }
+        : new[]
+        {
+            (Key: "Equipment",      Label: "Equipment",          Icon: "package",   Controller: "Equipment",      Action: "Index"),
+            (Key: "BorrowRequests", Label: "Borrow Requests",    Icon: "clipboard", Controller: "BorrowRequests", Action: "Index"),
+            (Key: "Returns",        Label: "Returns & Overdue",  Icon: "undo",      Controller: "Returns",        Action: "Index"),
+            (Key: "Reports",        Label: "Reports",            Icon: "chart",     Controller: "Reports",        Action: "Index"),
+        };
 
     const string navBase = "flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm transition-colors";
     const string navActive = "bg-white text-royal font-semibold shadow-sm";
@@ -53,7 +68,7 @@
             </div>
             <div class="leading-tight">
                 <p class="text-lg font-bold text-white">LabTrack</p>
-                <p class="text-[11px] font-semibold uppercase tracking-[0.14em] text-blue-200">Admin Portal</p>
+                <p class="text-[11px] font-semibold uppercase tracking-[0.14em] text-blue-200">@portalLabel</p>
             </div>
             <button type="button" class="ml-auto rounded-lg p-1.5 text-blue-100 hover:bg-white/10 lg:hidden"
                     data-sidebar-close aria-label="Close menu">
@@ -164,6 +179,7 @@
         </header>
 
         <main class="flex-1 px-4 py-6 sm:px-6 lg:px-8">
+            <partial name="_Flash" />
             @RenderBody()
         </main>
     </div>

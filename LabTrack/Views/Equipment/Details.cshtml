@@ -1,0 +1,107 @@
+@model LabTrack.ViewModels.Inventory.EquipmentDetailsViewModel
+@using System.Globalization
+@using LabTrack.Helpers
+@using LabTrack.Services.Inventory
+@{
+    Layout = "_PortalLayout";
+    ViewData["Title"] = Model.Name;
+    ViewData["ActiveNav"] = "Equipment";
+
+    var inv = CultureInfo.InvariantCulture;
+    var cond = InventoryUi.ConditionBadge(Model.Condition);
+    var avail = InventoryUi.AvailabilityBadge(Model.Availability);
+    var pct = InventoryUi.AvailablePercent(Model.TotalQuantity, Model.AvailableQuantity);
+    string Show(string? value) => string.IsNullOrWhiteSpace(value) ? "—" : value;
+}
+
+<div class="mx-auto max-w-[1200px] space-y-6">
+    <div class="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
+        <div>
+            <a asp-action="Index" class="inline-flex items-center gap-1.5 text-sm font-semibold text-royal hover:text-royal-dark">
+                @Icons.Render("arrow-left", "size-4") Back to equipment
+            </a>
+            <h1 class="mt-2 text-2xl font-bold tracking-tight text-slate-900">@Model.Name</h1>
+            <div class="mt-2 flex flex-wrap items-center gap-2">
+                <span class="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-600">@Model.CategoryName</span>
+                <span class="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold @cond.Css">
+                    <span class="size-1.5 rounded-full @cond.Dot"></span>@EquipmentRules.Label(Model.Condition)
+                </span>
+                <span class="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold @avail.Css">
+                    <span class="size-1.5 rounded-full @avail.Dot"></span>@EquipmentRules.Label(Model.Availability)
+                </span>
+            </div>
+        </div>
+        <div class="flex gap-3">
+            <a asp-action="Edit" asp-route-id="@Model.Id" class="lt-btn-primary">@Icons.Render("pencil", "size-4") Edit</a>
+            <a asp-action="Delete" asp-route-id="@Model.Id" class="lt-btn-secondary hover:border-rose-200 hover:bg-rose-50 hover:text-rose-600">@Icons.Render("trash", "size-4") Delete</a>
+        </div>
+    </div>
+
+    <div class="grid grid-cols-1 gap-6 lg:grid-cols-3">
+        @* ---------- Photo ---------- *@
+        <section class="lt-card self-start overflow-hidden">
+            <div class="flex aspect-[4/3] items-center justify-center bg-slate-50">
+                @if (!string.IsNullOrEmpty(Model.PhotoPath))
+                {
+                    <img src="@Model.PhotoPath" alt="@Model.Name" class="size-full object-cover" />
+                }
+                else
+                {
+                    <span class="flex flex-col items-center gap-2 text-slate-400">
+                        @Icons.Render("image", "size-10")
+                        <span class="text-xs">No photo</span>
+                    </span>
+                }
+            </div>
+        </section>
+
+        <div class="space-y-6 lg:col-span-2">
+            @* ---------- Stock ---------- *@
+            <section class="lt-card p-6">
+                <h2 class="text-base font-bold text-slate-900">Stock</h2>
+                <div class="mt-4 grid grid-cols-3 gap-4 text-center">
+                    <div class="rounded-xl bg-slate-50 p-4">
+                        <p class="text-2xl font-bold text-slate-900">@Model.TotalQuantity.ToString("N0", inv)</p>
+                        <p class="text-xs font-medium text-slate-500">Total</p>
+                    </div>
+                    <div class="rounded-xl bg-blue-50 p-4">
+                        <p class="text-2xl font-bold text-royal">@Model.AvailableQuantity.ToString("N0", inv)</p>
+                        <p class="text-xs font-medium text-slate-500">Available</p>
+                    </div>
+                    <div class="rounded-xl bg-slate-50 p-4">
+                        <p class="text-2xl font-bold text-slate-900">@Model.BorrowedQuantity.ToString("N0", inv)</p>
+                        <p class="text-xs font-medium text-slate-500">Borrowed</p>
+                    </div>
+                </div>
+                <div class="mt-4 h-2 overflow-hidden rounded-full bg-slate-100" title="@pct% available">
+                    <div class="h-full rounded-full bg-royal" style="width: @pct%"></div>
+                </div>
+                <p class="mt-2 text-xs text-slate-500">@pct% of units are on the shelf.</p>
+            </section>
+
+            @* ---------- Details ---------- *@
+            <section class="lt-card p-6">
+                <h2 class="text-base font-bold text-slate-900">Details</h2>
+                <dl class="mt-4 grid grid-cols-1 gap-x-6 gap-y-4 text-sm sm:grid-cols-2">
+                    <div><dt class="text-xs font-semibold uppercase tracking-wider text-slate-400">Brand</dt><dd class="mt-1 text-slate-800">@Show(Model.Brand)</dd></div>
+                    <div><dt class="text-xs font-semibold uppercase tracking-wider text-slate-400">Model</dt><dd class="mt-1 text-slate-800">@Show(Model.Model)</dd></div>
+                    <div>
+                        <dt class="text-xs font-semibold uppercase tracking-wider text-slate-400">Laboratory</dt>
+                        <dd class="mt-1 text-slate-800">@Model.LaboratoryName</dd>
+                        <dd class="text-xs text-slate-500">@(Model.OrganizationName ?? "Admin-managed")@(string.IsNullOrWhiteSpace(Model.LaboratoryLocation) ? "" : $" · {Model.LaboratoryLocation}")</dd>
+                    </div>
+                    <div>
+                        <dt class="text-xs font-semibold uppercase tracking-wider text-slate-400">Storage location</dt>
+                        <dd class="mt-1 flex items-center gap-1.5 text-slate-800">@Icons.Render("map-pin", "size-4 text-slate-400") @Show(Model.Location)</dd>
+                    </div>
+                    <div class="sm:col-span-2">
+                        <dt class="text-xs font-semibold uppercase tracking-wider text-slate-400">Description</dt>
+                        <dd class="mt-1 whitespace-pre-line text-slate-800">@Show(Model.Description)</dd>
+                    </div>
+                    <div><dt class="text-xs font-semibold uppercase tracking-wider text-slate-400">Added</dt><dd class="mt-1 text-slate-800">@DisplayFormat.Date(LocalTime.FromUtc(Model.CreatedAt))</dd></div>
+                    <div><dt class="text-xs font-semibold uppercase tracking-wider text-slate-400">Last updated</dt><dd class="mt-1 text-slate-800">@LocalTime.FromUtc(Model.UpdatedAt).ToString("MMM dd, yyyy h:mm tt", inv)</dd></div>
+                </dl>
+            </section>
+        </div>
+    </div>
+</div>

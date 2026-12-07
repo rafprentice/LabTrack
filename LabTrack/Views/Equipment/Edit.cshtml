@@ -1,0 +1,25 @@
+@model LabTrack.ViewModels.Inventory.EquipmentFormViewModel
+@using LabTrack.Helpers
+@{
+    Layout = "_PortalLayout";
+    ViewData["Title"] = "Edit Equipment";
+    ViewData["ActiveNav"] = "Equipment";
+}
+
+<div class="mx-auto max-w-[1200px] space-y-6">
+    <div>
+        <a asp-action="Details" asp-route-id="@Model.Id" class="inline-flex items-center gap-1.5 text-sm font-semibold text-royal hover:text-royal-dark">
+            @Icons.Render("arrow-left", "size-4") Back to details
+        </a>
+        <h1 class="mt-2 text-2xl font-bold tracking-tight text-slate-900">Edit Equipment</h1>
+        <p class="mt-1 text-sm text-slate-500">Update the details, stock or photo of this item.</p>
+    </div>
+
+    <partial name="_EquipmentForm" model="Model" />
+</div>
+
+@section Scripts {
+    <script src="~/lib/jquery/dist/jquery.min.js"></script>
+    <partial name="_ValidationScriptsPartial" />
+    <script src="~/js/inventory.js" asp-append-version="true"></script>
+}

@@ -1,3 +1,4 @@
+using LabTrack.Models;
 using Microsoft.AspNetCore.Identity;
 
 namespace LabTrack.Data;
@@ -24,11 +25,12 @@ public static class DbSeeder
 
     private const string DefaultAdminEmail = "admin@labtrack.local";
     private const string DevelopmentAdminPassword = "Admin@12345";
+    private const string DefaultAdminName = "System Administrator";
 
     public static async Task SeedAsync(IServiceProvider services)
     {
         var roleManager = services.GetRequiredService<RoleManager<IdentityRole>>();
-        var userManager = services.GetRequiredService<UserManager<IdentityUser>>();
+        var userManager = services.GetRequiredService<UserManager<ApplicationUser>>();
         var config = services.GetRequiredService<IConfiguration>();
         var env = services.GetRequiredService<IHostEnvironment>();
         var logger = services.GetRequiredService<ILoggerFactory>().CreateLogger("LabTrack.DbSeeder");
@@ -49,7 +51,7 @@ public static class DbSeeder
         }
     }
 
-    public static async Task SeedAdminAsync(UserManager<IdentityUser> userManager, IConfiguration config,
+    public static async Task SeedAdminAsync(UserManager<ApplicationUser> userManager, IConfiguration config,
                                             IHostEnvironment env, ILogger logger)
     {
         var email = config["SeedAdmin:Email"] ?? DefaultAdminEmail;
@@ -67,16 +69,24 @@ public static class DbSeeder
                 return;
             }
 
-            admin = new IdentityUser
+            admin = new ApplicationUser
             {
                 UserName = email,
                 Email = email,
+                DisplayName = DefaultAdminName,
                 EmailConfirmed = true // so the admin can log in without an email link
             };
 
             var created = await userManager.CreateAsync(admin, password);
             ThrowIfFailed(created, $"create the admin account '{email}'");
             logger.LogInformation("Created default admin account {Email}.", email);
+        }
+
+        // Accounts created before DisplayName existed get a readable name.
+        if (string.IsNullOrWhiteSpace(admin.DisplayName))
+        {
+            admin.DisplayName = DefaultAdminName;
+            ThrowIfFailed(await userManager.UpdateAsync(admin), $"set the admin's display name");
         }
 
         if (!await userManager.IsInRoleAsync(admin, AdminRole))

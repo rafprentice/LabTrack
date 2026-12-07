@@ -1,0 +1,282 @@
+@model LabTrack.ViewModels.Inventory.EquipmentIndexViewModel
+@using System.Globalization
+@using LabTrack.Helpers
+@using LabTrack.Models
+@using LabTrack.Services.Inventory
+@using LabTrack.ViewModels
+@using LabTrack.ViewModels.Inventory
+@{
+    Layout = "_PortalLayout";
+    ViewData["Title"] = "Equipment";
+    ViewData["ActiveNav"] = "Equipment";
+
+    var inv = CultureInfo.InvariantCulture;
+    var q = Model.Query;
+    var stats = Model.Stats;
+    var availablePct = InventoryUi.AvailablePercent(stats.TotalUnits, stats.AvailableUnits);
+
+    var sortLabels = new Dictionary<EquipmentSort, string>
+    {
+        [EquipmentSort.NameAsc] = "Name (A–Z)",
+        [EquipmentSort.Newest] = "Newest first",
+        [EquipmentSort.MostAvailable] = "Most available",
+        [EquipmentSort.LeastAvailable] = "Least available"
+    };
+
+    var pager = PagerViewModel.From(Model.Items,
+        p => Url.Action("Index", q.ToRouteValues(p)) ?? "#", "items");
+}
+
+<div class="mx-auto max-w-[1400px] space-y-6">
+
+    @* ==================== HEADER ==================== *@
+    <section class="lt-card flex flex-col gap-5 p-6 md:flex-row md:items-center md:justify-between">
+        <div>
+            <p class="text-xs font-semibold uppercase tracking-wider text-royal">Inventory</p>
+            <h1 class="mt-1 text-2xl font-bold tracking-tight text-slate-900">Equipment</h1>
+            <p class="mt-1 text-sm text-slate-500">
+                @(Model.IsAdmin
+                    ? "Manage equipment, stock and condition across all laboratories."
+                    : "Manage the equipment, stock and condition of your laboratories.")
+            </p>
+        </div>
+        <div class="flex flex-wrap items-center gap-3">
+            <a href="@Url.Action("Export", q.ToRouteValues(1))" class="lt-btn-secondary">
+                @Icons.Render("download", "size-4") Export CSV
+            </a>
+            @if (Model.HasLaboratories)
+            {
+                <a asp-action="Create" class="lt-btn-primary">@Icons.Render("plus", "size-4") Add Equipment</a>
+            }
+            else
+            {
+                <a asp-controller="Laboratories" asp-action="Create" class="lt-btn-primary">@Icons.Render("plus", "size-4") Add a Laboratory</a>
+            }
+        </div>
+    </section>
+
+    <partial name="_InventoryTabs" model="@("Equipment")" />
+
+    @* ==================== KPI CARDS ==================== *@
+    <section class="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-4" aria-label="Inventory summary">
+        <article class="rounded-2xl bg-gradient-to-br from-blue-600 to-blue-800 p-5 text-white shadow-sm">
+            <div class="flex items-start justify-between">
+                <span class="flex size-10 items-center justify-center rounded-xl bg-white/15">@Icons.Render("package", "size-5")</span>
+                <span class="rounded-full bg-white/15 px-2.5 py-1 text-xs font-semibold">
+                    @stats.ItemTypes.ToString("N0", inv) item @(stats.ItemTypes == 1 ? "type" : "types")
+                </span>
+            </div>
+            <p class="mt-5 text-xs font-semibold uppercase tracking-wider text-blue-100">Total Units</p>
+            <p class="mt-1 flex items-baseline gap-1.5">
+                <span class="text-3xl font-bold">@stats.TotalUnits.ToString("N0", inv)</span>
+                <span class="text-sm text-blue-100">@(stats.TotalUnits == 1 ? "unit" : "units")</span>
+            </p>
+        </article>
+
+        <article class="lt-card p-5">
+            <div class="flex items-start justify-between">
+                <span class="flex size-10 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600">@Icons.Render("check-circle", "size-5")</span>
+                <span class="rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700">@availablePct% on hand</span>
+            </div>
+            <p class="mt-5 text-xs font-semibold uppercase tracking-wider text-slate-500">Available Now</p>
+            <p class="mt-1 flex items-baseline gap-1.5">
+                <span class="text-3xl font-bold text-slate-900">@stats.AvailableUnits.ToString("N0", inv)</span>
+                <span class="text-sm text-slate-500">ready to lend</span>
+            </p>
+        </article>
+
+        <article class="lt-card p-5">
+            <div class="flex items-start justify-between">
+                <span class="flex size-10 items-center justify-center rounded-xl bg-blue-50 text-royal">@Icons.Render("arrows", "size-5")</span>
+                <span class="rounded-full bg-blue-50 px-2.5 py-1 text-xs font-semibold text-royal">Out with borrowers</span>
+            </div>
+            <p class="mt-5 text-xs font-semibold uppercase tracking-wider text-slate-500">Currently Borrowed</p>
+            <p class="mt-1 flex items-baseline gap-1.5">
+                <span class="text-3xl font-bold text-slate-900">@stats.BorrowedUnits.ToString("N0", inv)</span>
+                <span class="text-sm text-slate-500">@(stats.BorrowedUnits == 1 ? "unit" : "units")</span>
+            </p>
+        </article>
+
+        <article class="lt-card p-5">
+            <div class="flex items-start justify-between">
+                <span class="flex size-10 items-center justify-center rounded-xl bg-rose-50 text-rose-600">@Icons.Render("wrench", "size-5")</span>
+                @if (stats.NeedsAttention > 0)
+                {
+                    <span class="rounded-full bg-rose-50 px-2.5 py-1 text-xs font-semibold text-rose-600">Check items</span>
+                }
+                else
+                {
+                    <span class="rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-600">All good</span>
+                }
+            </div>
+            <p class="mt-5 text-xs font-semibold uppercase tracking-wider text-slate-500">Needs Attention</p>
+            <p class="mt-1 flex items-baseline gap-1.5">
+                <span class="text-3xl font-bold text-slate-900">@stats.NeedsAttention.ToString("N0", inv)</span>
+                <span class="text-sm text-slate-500">not in good condition</span>
+            </p>
+        </article>
+    </section>
+
+    @* ==================== FILTERS + TABLE ==================== *@
+    <section class="lt-card overflow-hidden" data-searchable-table>
+        <form method="get" asp-action="Index" id="equipment-filters" data-clean-get
+              class="grid grid-cols-1 gap-3 border-b border-slate-100 p-5 md:grid-cols-2 xl:grid-cols-[minmax(0,1.6fr)_repeat(4,minmax(0,1fr))_auto]">
+            <label class="relative block">
+                <span class="sr-only">Search equipment</span>
+                <span class="pointer-events-none absolute inset-y-0 left-3.5 flex items-center text-slate-400">@Icons.Render("search", "size-4")</span>
+                <input type="search" name="search" value="@q.Search" placeholder="Search name, brand, model, location…"
+                       class="lt-input pl-10" />
+            </label>
+
+            <select name="categoryId" class="lt-input" aria-label="Category" data-autosubmit>
+                <option value="">All categories</option>
+                @foreach (var c in Model.Categories)
+                {
+                    <option value="@c.Value" selected="@(q.CategoryId?.ToString(inv) == c.Value)">@c.Text</option>
+                }
+            </select>
+
+            <select name="laboratoryId" class="lt-input" aria-label="Laboratory" data-autosubmit>
+                <option value="">All laboratories</option>
+                @foreach (var l in Model.Laboratories)
+                {
+                    <option value="@l.Value" selected="@(q.LaboratoryId?.ToString(inv) == l.Value)">@l.Text</option>
+                }
+            </select>
+
+            <select name="condition" class="lt-input" aria-label="Condition" data-autosubmit>
+                <option value="">Any condition</option>
+                @foreach (var c in Enum.GetValues<EquipmentCondition>())
+                {
+                    <option value="@c" selected="@(q.Condition == c)">@EquipmentRules.Label(c)</option>
+                }
+            </select>
+
+            <select name="sort" class="lt-input" aria-label="Sort by" data-autosubmit>
+                @foreach (var (value, label) in sortLabels)
+                {
+                    <option value="@value" selected="@(q.Sort == value)">@label</option>
+                }
+            </select>
+
+            <div class="flex items-center gap-2">
+                <button type="submit" class="lt-btn-primary w-full xl:w-auto">Apply</button>
+                @if (q.HasFilters || q.Sort != EquipmentSort.NameAsc)
+                {
+                    <a asp-action="Index" class="lt-btn-secondary" title="Clear filters">@Icons.Render("undo", "size-4")<span class="xl:sr-only">Reset</span></a>
+                }
+            </div>
+        </form>
+
+        @if (Model.Items.Items.Count == 0)
+        {
+            @* ---------- Empty states ---------- *@
+            <div class="px-6 py-16 text-center">
+                <span class="mx-auto flex size-14 items-center justify-center rounded-full bg-blue-50 text-royal">
+                    @Icons.Render(Model.HasLaboratories ? "package" : "flask", "size-7")
+                </span>
+                @if (!Model.HasLaboratories)
+                {
+                    <h2 class="mt-4 text-base font-bold text-slate-900">Start by adding a laboratory</h2>
+                    <p class="mx-auto mt-1 max-w-md text-sm text-slate-500">Every equipment item belongs to a laboratory. Add your first lab, then add its equipment.</p>
+                    <a asp-controller="Laboratories" asp-action="Create" class="lt-btn-primary mt-5">@Icons.Render("plus", "size-4") Add a Laboratory</a>
+                }
+                else if (q.HasFilters)
+                {
+                    <h2 class="mt-4 text-base font-bold text-slate-900">No equipment matches your filters</h2>
+                    <p class="mx-auto mt-1 max-w-md text-sm text-slate-500">Try a different search word or clear the filters.</p>
+                    <a asp-action="Index" class="lt-btn-secondary mt-5">@Icons.Render("undo", "size-4") Clear filters</a>
+                }
+                else
+                {
+                    <h2 class="mt-4 text-base font-bold text-slate-900">No equipment yet</h2>
+                    <p class="mx-auto mt-1 max-w-md text-sm text-slate-500">Add microscopes, multimeters, kits and other items your laboratories lend out.</p>
+                    <a asp-action="Create" class="lt-btn-primary mt-5">@Icons.Render("plus", "size-4") Add Equipment</a>
+                }
+            </div>
+        }
+        else
+        {
+            <div class="overflow-x-auto">
+                <table class="w-full min-w-[1080px] text-sm">
+                    <thead class="bg-slate-50">
+                        <tr class="text-left text-xs font-semibold uppercase tracking-wider text-slate-500">
+                            <th class="min-w-[17rem] px-5 py-3">Equipment</th>
+                            <th class="px-5 py-3">Category</th>
+                            <th class="px-5 py-3">Laboratory</th>
+                            <th class="px-5 py-3">Available / Total</th>
+                            <th class="px-5 py-3">Condition</th>
+                            <th class="px-5 py-3">Status</th>
+                            <th class="px-5 py-3 text-right">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-100">
+                        @foreach (var e in Model.Items.Items)
+                        {
+                            var cond = InventoryUi.ConditionBadge(e.Condition);
+                            var avail = InventoryUi.AvailabilityBadge(e.Availability);
+                            var pct = InventoryUi.AvailablePercent(e.TotalQuantity, e.AvailableQuantity);
+                            <tr class="hover:bg-slate-50/60">
+                                <td class="px-5 py-3.5">
+                                    <a asp-action="Details" asp-route-id="@e.Id" class="flex items-center gap-3">
+                                        @if (!string.IsNullOrEmpty(e.PhotoPath))
+                                        {
+                                            <img src="@e.PhotoPath" alt="" class="size-11 shrink-0 rounded-xl border border-slate-100 object-cover" loading="lazy" />
+                                        }
+                                        else
+                                        {
+                                            <span class="flex size-11 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-royal">@Icons.Render("package", "size-5")</span>
+                                        }
+                                        <span class="min-w-0">
+                                            <span class="block font-semibold text-slate-900 hover:text-royal">@e.Name</span>
+                                            <span class="block text-xs text-slate-400">@(string.IsNullOrEmpty(e.BrandModel) ? "—" : e.BrandModel)</span>
+                                        </span>
+                                    </a>
+                                </td>
+                                <td class="px-5 py-3.5">
+                                    <span class="whitespace-nowrap rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-600">@e.CategoryName</span>
+                                </td>
+                                <td class="px-5 py-3.5">
+                                    <p class="whitespace-nowrap font-medium text-slate-700">@e.LaboratoryName</p>
+                                    <p class="whitespace-nowrap text-xs text-slate-400">@(e.OrganizationName ?? "Admin-managed")</p>
+                                </td>
+                                <td class="px-5 py-3.5">
+                                    <p class="font-semibold text-slate-800">
+                                        @e.AvailableQuantity.ToString("N0", inv)
+                                        <span class="font-normal text-slate-400">/ @e.TotalQuantity.ToString("N0", inv)</span>
+                                    </p>
+                                    <div class="mt-1.5 h-1.5 w-24 overflow-hidden rounded-full bg-slate-100">
+                                        <div class="h-full rounded-full bg-royal" style="width: @pct%"></div>
+                                    </div>
+                                </td>
+                                <td class="px-5 py-3.5">
+                                    <span class="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold @cond.Css">
+                                        <span class="size-1.5 rounded-full @cond.Dot"></span>@EquipmentRules.Label(e.Condition)
+                                    </span>
+                                </td>
+                                <td class="px-5 py-3.5">
+                                    <span class="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold @avail.Css">
+                                        <span class="size-1.5 rounded-full @avail.Dot"></span>@EquipmentRules.Label(e.Availability)
+                                    </span>
+                                </td>
+                                <td class="px-5 py-3.5">
+                                    <div class="flex justify-end gap-1">
+                                        <a asp-action="Details" asp-route-id="@e.Id" class="lt-icon-btn" title="View" aria-label="View @e.Name">@Icons.Render("eye", "size-4")</a>
+                                        <a asp-action="Edit" asp-route-id="@e.Id" class="lt-icon-btn" title="Edit" aria-label="Edit @e.Name">@Icons.Render("pencil", "size-4")</a>
+                                        <a asp-action="Delete" asp-route-id="@e.Id" class="lt-icon-btn hover:bg-rose-50 hover:text-rose-600" title="Delete" aria-label="Delete @e.Name">@Icons.Render("trash", "size-4")</a>
+                                    </div>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+
+        <partial name="_Pager" model="pager" />
+    </section>
+</div>
+
+@section Scripts {
+    <script src="~/js/inventory.js" asp-append-version="true"></script>
+}

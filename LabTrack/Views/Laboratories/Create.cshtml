@@ -1,0 +1,25 @@
+@model LabTrack.ViewModels.Inventory.LaboratoryFormViewModel
+@using LabTrack.Helpers
+@{
+    Layout = "_PortalLayout";
+    ViewData["Title"] = "Add Laboratory";
+    ViewData["ActiveNav"] = "Equipment";
+}
+
+<div class="mx-auto max-w-3xl space-y-6">
+    <div>
+        <a asp-action="Index" class="inline-flex items-center gap-1.5 text-sm font-semibold text-royal hover:text-royal-dark">
+            @Icons.Render("arrow-left", "size-4") Back to laboratories
+        </a>
+        <h1 class="mt-2 text-2xl font-bold tracking-tight text-slate-900">Add Laboratory</h1>
+        <p class="mt-1 text-sm text-slate-500">Laboratories lend out equipment. You can add equipment after saving.</p>
+    </div>
+
+    <partial name="_LaboratoryForm" model="Model" />
+</div>
+
+@section Scripts {
+    <script src="~/lib/jquery/dist/jquery.min.js"></script>
+    <partial name="_ValidationScriptsPartial" />
+    <script src="~/js/inventory.js" asp-append-version="true"></script>
+}
