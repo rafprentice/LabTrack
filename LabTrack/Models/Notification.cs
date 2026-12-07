@@ -26,6 +26,13 @@ public class Notification
     public int? BorrowRequestId { get; set; }
     public BorrowRequest? BorrowRequest { get; set; }
 
+    /// <summary>
+    /// Who sent it by hand (the Admin or the lab's Organization, from Returns &amp; Overdue).
+    /// Null = sent automatically by LabTrack.
+    /// </summary>
+    public string? SenderId { get; set; }
+    public ApplicationUser? Sender { get; set; }
+
     public DateTime CreatedAt { get; set; }
 
     /// <summary>Null until the user opens it.</summary>
@@ -37,5 +44,6 @@ public enum NotificationType
     ReturnDeadline,  // sent when items are picked up: "return before 9:00 PM today"
     ReturnReminder,  // sent before the deadline if not yet returned
     Overdue,         // sent once the deadline passes
-    RequestUpdate    // approved, rejected, etc.
+    RequestUpdate,   // approved, rejected, etc.
+    OverdueFollowUp  // extra reminder sent by hand from Returns & Overdue (at most once an hour)
 }

@@ -34,6 +34,7 @@ builder.Services.AddScoped<IAdminDashboardService, AdminDashboardService>();
 // ---------- Borrowing: same-day, return by 9:00 PM (change in appsettings.json "Borrowing") ----------
 builder.Services.Configure<BorrowingOptions>(builder.Configuration.GetSection(BorrowingOptions.Section));
 builder.Services.AddScoped<IBorrowRequestService, BorrowRequestService>();
+builder.Services.AddScoped<IReturnsService, ReturnsService>();
 builder.Services.AddScoped<IBorrowNotifier, BorrowNotifier>();
 builder.Services.AddHostedService<BorrowReminderService>(); // checks every minute for 8 PM reminders and 9 PM overdue notices
 

@@ -163,3 +163,14 @@ powershell -ExecutionPolicy Bypass -File .\scripts\run.ps1 -Demo
 | Student | juan.delacruz@labtrack.local (ID 26857575) | Demo@12345 |
 
 More details: docs/BORROW-REQUESTS.md
+
+## Modules
+
+| Module | Notes |
+|---|---|
+| Admin Dashboard | [docs/ADMIN-DASHBOARD.md](docs/ADMIN-DASHBOARD.md) |
+| Equipment & Laboratories | [docs/EQUIPMENT.md](docs/EQUIPMENT.md) |
+| Borrow Requests | [docs/BORROW-REQUESTS.md](docs/BORROW-REQUESTS.md) |
+| Returns & Overdue | [docs/RETURNS-OVERDUE.md](docs/RETURNS-OVERDUE.md) |
+
+![Returns & Overdue](docs/screenshots/returns-overdue.png)

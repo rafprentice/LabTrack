@@ -20,6 +20,7 @@ each laboratory's Organization will approve, release and receive returns on its 
 | Items picked up | Borrower | "Return by 9:00 PM today" |
 | **8:00 PM** (1 hour before), if not returned | Borrower | "Please return … before 9:00 PM today" |
 | After **9:00 PM**, if not returned | Borrower and the lab's Organization | "Your borrowed items are overdue" / "BR-00012 is overdue" |
+| **Send reminder** on Returns & Overdue (at most once an hour) | Borrower (and the lab's Organization when the Admin sends it) | "Reminder: please return your borrowed items" |
 
 `BorrowReminderService` (a background service) checks every minute. Each reminder and overdue notice is sent once
 (`ReminderSentAt`, `OverdueNoticeSentAt`). Notifications are saved in the `Notifications` table; students and

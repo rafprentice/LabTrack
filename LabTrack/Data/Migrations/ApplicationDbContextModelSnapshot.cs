@@ -394,6 +394,9 @@ namespace LabTrack.Data.Migrations
                     b.Property<DateTime?>("ReadAt")
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("SenderId")
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("Title")
                         .IsRequired()
                         .HasMaxLength(120)
@@ -411,6 +414,8 @@ namespace LabTrack.Data.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("BorrowRequestId");
+
+                    b.HasIndex("SenderId");
 
                     b.HasIndex("UserId", "ReadAt");
 
@@ -630,6 +635,11 @@ namespace LabTrack.Data.Migrations
                         .HasForeignKey("BorrowRequestId")
                         .OnDelete(DeleteBehavior.SetNull);
 
+                    b.HasOne("LabTrack.Models.ApplicationUser", "Sender")
+                        .WithMany()
+                        .HasForeignKey("SenderId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
                     b.HasOne("LabTrack.Models.ApplicationUser", "User")
                         .WithMany()
                         .HasForeignKey("UserId")
@@ -637,6 +647,8 @@ namespace LabTrack.Data.Migrations
                         .IsRequired();
 
                     b.Navigation("BorrowRequest");
+
+                    b.Navigation("Sender");
 
                     b.Navigation("User");
                 });

@@ -187,7 +187,7 @@
         </article>
 
         @* 4. Overdue Returns *@
-        <article class="@Card p-5">
+        <a href="@Url.Action("Index", "Returns")" class="@Card block p-5 transition-transform hover:-translate-y-0.5" title="Open Returns & Overdue">
             <div class="flex items-start justify-between">
                 <span class="flex size-10 items-center justify-center rounded-xl bg-blue-50 text-royal">
                     @Icons.Render("alarm", "size-5")
@@ -201,7 +201,7 @@
                 <span class="text-3xl font-bold text-slate-900">@Model.OverdueReturns.ToString("N0", inv)</span>
                 <span class="text-sm text-slate-500">overdue</span>
             </p>
-        </article>
+        </a>
     </section>
 
     @* ==================== 4. CHART (8) + ACTIVITY (4) ==================== *@

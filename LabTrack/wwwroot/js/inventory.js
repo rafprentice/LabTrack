@@ -81,4 +81,15 @@
             field.setSelectionRange(pos, pos);
         });
     });
+
+    // ---------- 5. Buttons that must not be clicked twice (e.g. "Send reminder") ----------
+    document.querySelectorAll("form[data-submit-once]").forEach(function (form) {
+        form.addEventListener("submit", function () {
+            form.querySelectorAll("button[type=submit]").forEach(function (button) {
+                button.disabled = true;
+                var busy = button.getAttribute("data-busy-text");
+                if (busy) button.lastElementChild.textContent = busy;
+            });
+        });
+    });
 })();

@@ -42,6 +42,9 @@ public static class BorrowTimeline
         if (r.OverdueNoticeSentAt is DateTime notice)
             steps.Add(new("Overdue notice sent", "Borrower and laboratory notified", LocalTime.FromUtc(notice), "bell", "rose"));
 
+        foreach (var f in r.FollowUps)
+            steps.Add(new("Reminder sent again", f.SenderName is null ? "Sent by hand" : $"by {f.SenderName}", LocalTime.FromUtc(f.SentAtUtc), "send", "rose"));
+
         if (r.ReturnedAt is DateTime returned)
         {
             var late = returned > r.DueAtUtc ? $"{LateBy(returned - r.DueAtUtc)} late" : "On time";

@@ -139,6 +139,12 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser>
                 .HasForeignKey(n => n.BorrowRequestId)
                 .OnDelete(DeleteBehavior.SetNull);
 
+            // Who sent it by hand (Returns & Overdue "Send reminder"); null = sent automatically
+            note.HasOne(n => n.Sender)
+                .WithMany()
+                .HasForeignKey(n => n.SenderId)
+                .OnDelete(DeleteBehavior.SetNull);
+
             note.HasIndex(n => new { n.UserId, n.ReadAt });
         });
     }

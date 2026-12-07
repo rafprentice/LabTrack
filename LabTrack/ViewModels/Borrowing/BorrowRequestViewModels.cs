@@ -1,4 +1,5 @@
 using LabTrack.Models;
+using LabTrack.Services.Borrowing;
 using LabTrack.ViewModels.Admin;
 using LabTrack.ViewModels.Inventory;
 using Microsoft.AspNetCore.Routing;
@@ -116,6 +117,9 @@ public class BorrowRequestLine
 /// <summary>One step in the request's history, oldest first.</summary>
 public sealed record TimelineStep(string Title, string? Detail, DateTime AtLocal, string Icon, string Tone);
 
+/// <summary>An overdue reminder sent by hand (Returns &amp; Overdue). SenderName null = unknown/deleted account.</summary>
+public sealed record FollowUpEntry(DateTime SentAtUtc, string? SenderName);
+
 public class BorrowRequestDetailsViewModel
 {
     public int Id { get; set; }
@@ -149,6 +153,12 @@ public class BorrowRequestDetailsViewModel
     public DateTime? OverdueNoticeSentAt { get; set; }
 
     public IReadOnlyList<BorrowRequestLine> Items { get; set; } = [];
+
+    /// <summary>Overdue reminders sent by hand, oldest first.</summary>
+    public IReadOnlyList<FollowUpEntry> FollowUps { get; set; } = [];
+    public FollowUpState FollowUpState { get; set; }
+    public DateTime? FollowUpAvailableAtUtc { get; set; }
+
     public IReadOnlyList<TimelineStep> Timeline { get; set; } = [];
     public string ReturnTimeLabel { get; set; } = "9:00 PM";
     public DateTime NowLocal { get; set; }

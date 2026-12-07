@@ -1,7 +1,6 @@
 using System.Globalization;
 using System.Linq.Expressions;
 using System.Text;
-using System.Text.RegularExpressions;
 using LabTrack.Data;
 using LabTrack.Helpers;
 using LabTrack.Models;
@@ -42,8 +41,6 @@ public class BorrowRequestService : IBorrowRequestService
 
     // ---------------------------------------------------------------- filters
 
-    private static readonly Regex ReferencePattern = new(@"^(?:BR-?)?0*(\d{1,9})$", RegexOptions.IgnoreCase | RegexOptions.Compiled);
-
     private static IQueryable<BorrowRequest> ApplyTab(IQueryable<BorrowRequest> q, BorrowTab tab, DateTime nowUtc) => tab switch
     {
         BorrowTab.Pending => q.Where(r => r.Status == BorrowRequestStatus.Pending),
@@ -58,20 +55,7 @@ public class BorrowRequestService : IBorrowRequestService
 
     private static IQueryable<BorrowRequest> ApplyFilters(IQueryable<BorrowRequest> q, BorrowRequestQuery query)
     {
-        if (!string.IsNullOrWhiteSpace(query.Search))
-        {
-            var term = query.Search.Trim();
-            var pattern = $"%{term}%";
-            var match = ReferencePattern.Match(term);
-            var referenceId = match.Success && int.TryParse(match.Groups[1].Value, out var id) ? id : -1;
-
-            q = q.Where(r => r.Id == referenceId
-                          || EF.Functions.Like(r.Borrower!.DisplayName, pattern)
-                          || EF.Functions.Like(r.Borrower.Email, pattern)
-                          || EF.Functions.Like(r.Borrower.StudentId, pattern)
-                          || EF.Functions.Like(r.Purpose, pattern)
-                          || r.Items.Any(i => EF.Functions.Like(i.Equipment!.Name, pattern)));
-        }
+        q = BorrowSearch.Apply(q, query.Search);
         if (query.LaboratoryId.HasValue)
             q = q.Where(r => r.LaboratoryId == query.LaboratoryId.Value);
         if (query.BorrowerType.HasValue)
@@ -213,7 +197,18 @@ public class BorrowRequestService : IBorrowRequestService
 
         if (details is null) return null;
 
+        // Overdue reminders sent by hand (the borrower's copies)
+        details.FollowUps = (await _db.Notifications
+                .Where(n => n.BorrowRequestId == id && n.Type == NotificationType.OverdueFollowUp && n.UserId == n.BorrowRequest!.BorrowerId)
+                .OrderBy(n => n.CreatedAt).ThenBy(n => n.Id)
+                .Select(n => new { n.CreatedAt, By = n.Sender == null ? null : (n.Sender.DisplayName != "" ? n.Sender.DisplayName : n.Sender.Email) })
+                .ToListAsync(ct))
+            .Select(n => new FollowUpEntry(n.CreatedAt, n.By))
+            .ToList();
+
         var nowUtc = _clock.GetUtcNow().UtcDateTime;
+        (details.FollowUpState, details.FollowUpAvailableAtUtc) = ReturnRules.FollowUp(
+            details.SavedStatus, details.DueAtUtc, details.OverdueNoticeSentAt, details.FollowUps.LastOrDefault()?.SentAtUtc, nowUtc);
         details.Status = BorrowRules.DisplayStatus(details.SavedStatus, details.DueAtUtc, nowUtc);
         details.ReturnTimeLabel = BorrowRules.FormatTime(_options.ReturnTimeOfDay);
         details.NowLocal = LocalTime.FromUtc(nowUtc);

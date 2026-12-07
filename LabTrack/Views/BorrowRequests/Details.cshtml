@@ -33,23 +33,45 @@
             <p class="mt-1 text-sm text-slate-500">Requested @When(Model.RequestedAt) · @Model.TotalUnits @(Model.TotalUnits == 1 ? "unit" : "units") from @Model.LaboratoryName</p>
         </div>
         <p class="flex items-center gap-2 rounded-xl bg-slate-100 px-3.5 py-2 text-xs font-medium text-slate-600">
-            @Icons.Render("eye", "size-4") View only · @(Model.OrganizationName ?? "The Admin") handles this lab's requests
+            @Icons.Render("building", "size-4") @(Model.OrganizationName ?? "The Admin") approves and records returns for this lab
         </p>
     </div>
 
     @if (Model.Status == BorrowStatus.Overdue)
     {
-        <div class="flex items-start gap-3 rounded-2xl border border-rose-200 bg-rose-50 px-5 py-4 text-sm text-rose-700" role="alert">
-            @Icons.Render("alert-triangle", "mt-0.5 size-5 shrink-0")
-            <div>
-                <p class="font-semibold">Overdue by @BorrowTimeline.LateBy(Model.NowLocal - dueLocal)</p>
-                <p class="mt-0.5">
-                    The items were due back by @Model.ReturnTimeLabel on @DisplayFormat.Date(dueLocal).
-                    @(Model.OverdueNoticeSentAt is null
-                        ? "An overdue notice will be sent to the borrower and the laboratory within a minute."
-                        : $"The borrower and the laboratory were notified at {LocalTime.FromUtc(Model.OverdueNoticeSentAt.Value).ToString("h:mm tt", inv)}.")
-                </p>
+        <div class="flex flex-col gap-4 rounded-2xl border border-rose-200 bg-rose-50 px-5 py-4 text-sm text-rose-700 sm:flex-row sm:items-center sm:justify-between" role="alert">
+            <div class="flex items-start gap-3">
+                @Icons.Render("alert-triangle", "mt-0.5 size-5 shrink-0")
+                <div>
+                    <p class="font-semibold">Overdue by @BorrowTimeline.LateBy(Model.NowLocal - dueLocal)</p>
+                    <p class="mt-0.5">
+                        The items were due back by @dueLocal.ToString("h:mm tt", inv) on @DisplayFormat.Date(dueLocal).
+                        @(Model.OverdueNoticeSentAt is null
+                            ? "An overdue notice will be sent to the borrower and the laboratory within a minute."
+                            : $"The borrower and the laboratory were notified at {LocalTime.FromUtc(Model.OverdueNoticeSentAt.Value).ToString("h:mm tt", inv)}.")
+                        @if (Model.FollowUps.Count > 0)
+                        {
+                            <span>Reminded @(Model.FollowUps.Count)× since, last at @LocalTime.FromUtc(Model.FollowUps[^1].SentAtUtc).ToString("h:mm tt", inv).</span>
+                        }
+                    </p>
+                </div>
             </div>
+            @if (Model.FollowUpState == FollowUpState.Available)
+            {
+                <form method="post" asp-controller="Returns" asp-action="SendReminder" asp-route-id="@Model.Id" data-submit-once class="shrink-0">
+                    <input type="hidden" name="returnUrl" value="@(Context.Request.Path + Context.Request.QueryString)" />
+                    <button type="submit" data-busy-text="Sending…"
+                            class="inline-flex items-center gap-2 whitespace-nowrap rounded-xl bg-rose-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-rose-700 disabled:opacity-60">
+                        @Icons.Render("send", "size-4")<span>Send reminder</span>
+                    </button>
+                </form>
+            }
+            else if (Model.FollowUpState == FollowUpState.CoolingDown && Model.FollowUpAvailableAtUtc is DateTime nextAt)
+            {
+                <p class="flex shrink-0 items-center gap-1.5 whitespace-nowrap text-xs font-medium text-rose-600/80" title="One reminder per hour">
+                    @Icons.Render("clock", "size-4") Next reminder at @LocalTime.FromUtc(nextAt).ToString("h:mm tt", inv)
+                </p>
+            }
         </div>
     }
 
@@ -172,3 +194,7 @@
         </div>
     </div>
 </div>
+
+@section Scripts {
+    <script src="~/js/inventory.js" asp-append-version="true"></script>
+}
