@@ -77,7 +77,8 @@ public static class DbSeeder
                 UserName = email,
                 Email = email,
                 DisplayName = DefaultAdminName,
-                EmailConfirmed = true // so the admin can log in without an email link
+                EmailConfirmed = true, // so the admin can log in without an email link
+                RegisteredAt = DateTime.UtcNow
             };
 
             var created = await userManager.CreateAsync(admin, password);
@@ -90,6 +91,13 @@ public static class DbSeeder
         {
             admin.DisplayName = DefaultAdminName;
             ThrowIfFailed(await userManager.UpdateAsync(admin), $"set the admin's display name");
+        }
+
+        // The default admin must always be able to log in.
+        if (admin.Status != AccountState.Active)
+        {
+            admin.Status = AccountState.Active;
+            ThrowIfFailed(await userManager.UpdateAsync(admin), "reactivate the admin account");
         }
 
         if (!await userManager.IsInRoleAsync(admin, AdminRole))

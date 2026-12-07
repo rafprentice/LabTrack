@@ -1,0 +1,68 @@
+@page
+@model LabTrack.Areas.Identity.Pages.Account.LoginModel
+@{
+    Layout = "/Views/Shared/_AuthLayout.cshtml";
+    ViewData["Title"] = "Log In";
+    ViewData["AuthHeading"] = "Welcome back!";
+    ViewData["AuthText"] = "Log in to borrow lab equipment, manage your laboratory, or keep track of every return.";
+}
+
+<div class="mx-auto max-w-md">
+    <h2 class="text-2xl font-bold tracking-tight text-slate-900">Log In</h2>
+    <p class="mt-1 text-sm text-slate-500">Enter your email and password to continue.</p>
+
+    @if (!string.IsNullOrEmpty(Model.StatusMessage))
+    {
+        <p class="mt-5 flex items-center gap-2 rounded-xl border border-blue-100 bg-blue-50 px-4 py-3 text-sm text-royal" role="status">
+            @Icons.Render("check-circle", "size-4 shrink-0") @Model.StatusMessage
+        </p>
+    }
+
+    @if (Model.BlockedMessage is not null)
+    {
+        var pending = Model.BlockedState == AccountState.Pending;
+        <div class="mt-5 flex items-start gap-3 rounded-xl border px-4 py-3 text-sm @(pending ? "border-amber-200 bg-amber-50 text-amber-800" : "border-rose-200 bg-rose-50 text-rose-700")" role="alert">
+            @Icons.Render(pending ? "hourglass" : "alert-triangle", "mt-0.5 size-4 shrink-0")
+            <p>@Model.BlockedMessage</p>
+        </div>
+    }
+
+    <form method="post" asp-route-returnUrl="@Model.ReturnUrl" class="mt-6 space-y-5" novalidate>
+        <div asp-validation-summary="ModelOnly"></div>
+
+        <div>
+            <label asp-for="Input.Email" class="lt-label"></label>
+            <input asp-for="Input.Email" class="lt-input" autocomplete="username" placeholder="you@example.com" autofocus />
+            <span asp-validation-for="Input.Email"></span>
+        </div>
+
+        <div>
+            <label asp-for="Input.Password" class="lt-label"></label>
+            <div class="relative">
+                <input asp-for="Input.Password" class="lt-input pr-16" autocomplete="current-password" placeholder="Enter your password" />
+                <button type="button" class="absolute inset-y-0 right-0 px-4 text-xs font-semibold text-royal hover:text-royal-dark" data-password-toggle="Input_Password">Show</button>
+            </div>
+            <span asp-validation-for="Input.Password"></span>
+        </div>
+
+        <div class="flex items-center justify-between">
+            <label class="flex items-center gap-2 text-sm text-slate-600">
+                <input asp-for="Input.RememberMe" class="size-4 rounded border-slate-300 text-royal focus:ring-blue-200" />
+                Remember me
+            </label>
+            <a asp-page="./ForgotPassword" class="text-sm font-semibold text-royal hover:text-royal-dark">Forgot password?</a>
+        </div>
+
+        <button type="submit" class="lt-btn-primary w-full py-3">Log In</button>
+    </form>
+
+    <p class="mt-6 text-center text-sm text-slate-500">
+        Don't have an account?
+        <a asp-page="./Register" asp-route-returnUrl="@Model.ReturnUrl" class="font-semibold text-royal hover:text-royal-dark">Register</a>
+    </p>
+</div>
+
+@section Scripts {
+    <script src="~/lib/jquery/dist/jquery.min.js"></script>
+    <partial name="_ValidationScriptsPartial" />
+}

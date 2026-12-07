@@ -1,0 +1,178 @@
+@page
+@model LabTrack.Areas.Identity.Pages.Account.RegisterModel
+@using System.Globalization
+@using LabTrack.Services.Accounts
+@using LabTrack.Validation
+@using LabTrack.ViewModels.Accounts
+@{
+    Layout = "/Views/Shared/_AuthLayout.cshtml";
+    ViewData["Title"] = "Register";
+    ViewData["AuthHeading"] = "Create your account";
+    ViewData["AuthText"] = "Students can borrow equipment right after signing up. Organizations that run a laboratory are approved by the Admin first.";
+    ViewData["AuthWide"] = true;
+
+    var isOrg = Model.Input.Kind == AccountKind.Organization;
+    var today = Model.Today.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+    var courses = new[]
+    {
+        "BS Computer Science", "BS Information Technology", "BS Information Systems", "BS Computer Engineering",
+        "BS Electronics Engineering", "BS Electrical Engineering", "BS Mechanical Engineering", "BS Civil Engineering",
+        "BS Physics", "BS Chemistry", "BS Biology", "BS Mathematics"
+    };
+    const string Optional = "font-normal text-slate-400";
+}
+
+<div class="mx-auto max-w-xl">
+    <h2 class="text-2xl font-bold tracking-tight text-slate-900">Register</h2>
+    <p class="mt-1 text-sm text-slate-500">Fill in the details below to create an account.</p>
+
+    <form method="post" asp-route-returnUrl="@Model.ReturnUrl" class="mt-6 space-y-6" novalidate>
+        <div asp-validation-summary="ModelOnly"></div>
+
+        @* ---------- Account type ---------- *@
+        <fieldset>
+            <legend class="lt-label">I am registering as</legend>
+            <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <label class="flex cursor-pointer items-start gap-3 rounded-xl border p-4 transition-colors has-[:checked]:border-royal has-[:checked]:bg-blue-50/60 has-[:checked]:ring-4 has-[:checked]:ring-blue-100 border-slate-200 hover:border-blue-300">
+                    <input type="radio" asp-for="Input.Kind" value="@AccountKind.Student" class="mt-1 size-4 text-royal focus:ring-blue-200" data-kind-switch id="kind-student" />
+                    <span>
+                        <span class="flex items-center gap-2 text-sm font-semibold text-slate-900">@Icons.Render("user", "size-4 text-royal") Student</span>
+                        <span class="mt-0.5 block text-xs text-slate-500">Borrow equipment for your classes. You can log in right away.</span>
+                    </span>
+                </label>
+                <label class="flex cursor-pointer items-start gap-3 rounded-xl border p-4 transition-colors has-[:checked]:border-royal has-[:checked]:bg-blue-50/60 has-[:checked]:ring-4 has-[:checked]:ring-blue-100 border-slate-200 hover:border-blue-300">
+                    <input type="radio" asp-for="Input.Kind" value="@AccountKind.Organization" class="mt-1 size-4 text-royal focus:ring-blue-200" data-kind-switch id="kind-organization" />
+                    <span>
+                        <span class="flex items-center gap-2 text-sm font-semibold text-slate-900">@Icons.Render("building", "size-4 text-royal") Organization</span>
+                        <span class="mt-0.5 block text-xs text-slate-500">Run a laboratory. The Admin approves the account first.</span>
+                    </span>
+                </label>
+            </div>
+            <span asp-validation-for="Input.Kind"></span>
+        </fieldset>
+
+        @* ---------- Student details ---------- *@
+        <div class="grid grid-cols-1 gap-5 sm:grid-cols-2" data-kind-panel="Student" hidden="@(isOrg ? "hidden" : null)">
+            <div>
+                <label asp-for="Input.FirstName" class="lt-label"></label>
+                <input asp-for="Input.FirstName" class="lt-input" placeholder="Juan" maxlength="60" autocomplete="given-name" />
+                <span asp-validation-for="Input.FirstName"></span>
+            </div>
+            <div>
+                <label asp-for="Input.LastName" class="lt-label"></label>
+                <input asp-for="Input.LastName" class="lt-input" placeholder="Dela Cruz" maxlength="60" autocomplete="family-name" />
+                <span asp-validation-for="Input.LastName"></span>
+            </div>
+            <div>
+                <label asp-for="Input.StudentId" class="lt-label"></label>
+                <input asp-for="Input.StudentId" class="lt-input font-mono" placeholder="@StudentIdFormat.Example" maxlength="8" inputmode="numeric" autocomplete="off" />
+                <span asp-validation-for="Input.StudentId"></span>
+                <p class="lt-hint">8 digits: the 2-digit year you enrolled, then 6 digits.</p>
+            </div>
+            <div>
+                <label asp-for="Input.YearLevel" class="lt-label"></label>
+                <select asp-for="Input.YearLevel" class="lt-input">
+                    <option value="">Choose…</option>
+                    @for (var y = AccountRules.MinYearLevel; y <= AccountRules.MaxYearLevel; y++)
+                    {
+                        <option value="@y">@AccountRules.YearLevelLabel(y)</option>
+                    }
+                </select>
+                <span asp-validation-for="Input.YearLevel"></span>
+            </div>
+            <div class="sm:col-span-2">
+                <label asp-for="Input.Course" class="lt-label"></label>
+                <input asp-for="Input.Course" class="lt-input" placeholder="e.g. BS Computer Engineering" maxlength="100" list="course-list" autocomplete="off" />
+                <datalist id="course-list">
+                    @foreach (var c in courses) { <option value="@c"></option> }
+                </datalist>
+                <span asp-validation-for="Input.Course"></span>
+            </div>
+            <div>
+                <div class="flex items-end justify-between">
+                    <label asp-for="Input.BirthDate" class="lt-label"></label>
+                    <span class="mb-1.5 text-xs font-semibold text-royal" data-age-output></span>
+                </div>
+                <input asp-for="Input.BirthDate" class="lt-input" max="@today" data-age-for data-today="@today" />
+                <span asp-validation-for="Input.BirthDate"></span>
+            </div>
+            <div>
+                <label asp-for="Input.Address" class="lt-label"></label>
+                <input asp-for="Input.Address" class="lt-input" placeholder="Street, barangay, city" maxlength="200" autocomplete="street-address" />
+                <span asp-validation-for="Input.Address"></span>
+            </div>
+        </div>
+
+        @* ---------- Organization details ---------- *@
+        <div class="grid grid-cols-1 gap-5 sm:grid-cols-3" data-kind-panel="Organization" hidden="@(isOrg ? null : "hidden")">
+            <div class="sm:col-span-2">
+                <label asp-for="Input.OrganizationName" class="lt-label"></label>
+                <input asp-for="Input.OrganizationName" class="lt-input" placeholder="e.g. Physics Society" maxlength="150" autocomplete="organization" />
+                <span asp-validation-for="Input.OrganizationName"></span>
+            </div>
+            <div>
+                <label asp-for="Input.CharterCode" class="lt-label"></label>
+                <input asp-for="Input.CharterCode" class="lt-input font-mono uppercase" placeholder="@AccountRules.CharterCodeExample" maxlength="20" autocomplete="off" />
+                <span asp-validation-for="Input.CharterCode"></span>
+            </div>
+            <p class="flex items-start gap-2 rounded-xl bg-amber-50 px-4 py-3 text-xs text-amber-800 sm:col-span-3">
+                @Icons.Render("hourglass", "mt-px size-4 shrink-0")
+                The Admin reviews organization accounts before they can log in, then assigns your laboratory.
+            </p>
+        </div>
+
+        @* ---------- Contact number (both) ---------- *@
+        <div>
+            <label asp-for="Input.PhoneNumber" class="lt-label">Contact number <span class="@Optional" data-kind-panel="Organization" hidden="@(isOrg ? null : "hidden")">(optional)</span></label>
+            <input asp-for="Input.PhoneNumber" type="tel" class="lt-input" placeholder="@PhoneNumberFormat.Example" maxlength="20" autocomplete="tel" />
+            <span asp-validation-for="Input.PhoneNumber"></span>
+        </div>
+
+        @* ---------- Sign-in details ---------- *@
+        <div class="grid grid-cols-1 gap-5 border-t border-slate-100 pt-6 sm:grid-cols-2">
+            <div class="sm:col-span-2">
+                <label asp-for="Input.Email" class="lt-label"></label>
+                <input asp-for="Input.Email" class="lt-input" placeholder="you@example.com" autocomplete="email" />
+                <span asp-validation-for="Input.Email"></span>
+            </div>
+            <div>
+                <label asp-for="Input.Password" class="lt-label"></label>
+                <div class="relative">
+                    <input asp-for="Input.Password" class="lt-input pr-16" autocomplete="new-password" placeholder="At least 8 characters" data-strength-source />
+                    <button type="button" class="absolute inset-y-0 right-0 px-4 text-xs font-semibold text-royal hover:text-royal-dark" data-password-toggle="Input_Password">Show</button>
+                </div>
+                <div class="mt-2 h-1 overflow-hidden rounded-full bg-slate-100"><div class="h-full w-0 rounded-full transition-all" data-strength-bar></div></div>
+                <p class="mt-1 text-xs text-slate-400" data-strength-label>Use upper and lower case letters, a number and a symbol.</p>
+                <span asp-validation-for="Input.Password"></span>
+            </div>
+            <div>
+                <label asp-for="Input.ConfirmPassword" class="lt-label"></label>
+                <div class="relative">
+                    <input asp-for="Input.ConfirmPassword" class="lt-input pr-16" autocomplete="new-password" placeholder="Re-enter your password" />
+                    <button type="button" class="absolute inset-y-0 right-0 px-4 text-xs font-semibold text-royal hover:text-royal-dark" data-password-toggle="Input_ConfirmPassword">Show</button>
+                </div>
+                <span asp-validation-for="Input.ConfirmPassword"></span>
+            </div>
+        </div>
+
+        <div>
+            <label class="flex items-start gap-3 text-sm text-slate-600">
+                <input asp-for="Input.AgreeToRules" class="mt-0.5 size-4 rounded border-slate-300 text-royal focus:ring-blue-200" />
+                <span>I agree to return borrowed equipment by <strong class="font-semibold text-slate-800">9:00 PM on the borrow date</strong> and to follow each laboratory's rules.</span>
+            </label>
+            <span asp-validation-for="Input.AgreeToRules"></span>
+        </div>
+
+        <button type="submit" class="lt-btn-primary w-full py-3">Create Account</button>
+    </form>
+
+    <p class="mt-6 text-center text-sm text-slate-500">
+        Already have an account?
+        <a asp-page="./Login" asp-route-returnUrl="@Model.ReturnUrl" class="font-semibold text-royal hover:text-royal-dark">Log in</a>
+    </p>
+</div>
+
+@section Scripts {
+    <script src="~/lib/jquery/dist/jquery.min.js"></script>
+    <partial name="_ValidationScriptsPartial" />
+}

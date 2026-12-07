@@ -45,5 +45,6 @@ public enum NotificationType
     ReturnReminder,  // sent before the deadline if not yet returned
     Overdue,         // sent once the deadline passes
     RequestUpdate,   // approved, rejected, etc.
-    OverdueFollowUp  // extra reminder sent by hand from Returns & Overdue (at most once an hour)
+    OverdueFollowUp, // extra reminder sent by hand from Returns & Overdue (at most once an hour)
+    AccountUpdate    // the Admin approved the account, etc.
 }

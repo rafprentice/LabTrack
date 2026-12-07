@@ -172,5 +172,6 @@ More details: docs/BORROW-REQUESTS.md
 | Equipment & Laboratories | [docs/EQUIPMENT.md](docs/EQUIPMENT.md) |
 | Borrow Requests | [docs/BORROW-REQUESTS.md](docs/BORROW-REQUESTS.md) |
 | Returns & Overdue | [docs/RETURNS-OVERDUE.md](docs/RETURNS-OVERDUE.md) |
+| Users, Log In, Register | [docs/USERS.md](docs/USERS.md) |
 
 ![Returns & Overdue](docs/screenshots/returns-overdue.png)

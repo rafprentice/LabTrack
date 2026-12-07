@@ -1,0 +1,19 @@
+@page
+@model LabTrack.Areas.Identity.Pages.Account.RegisterSubmittedModel
+@{
+    Layout = "/Views/Shared/_AuthLayout.cshtml";
+    ViewData["Title"] = "Registration received";
+    ViewData["AuthHeading"] = "Almost there!";
+    ViewData["AuthText"] = "The Admin reviews every organization account before it can log in.";
+}
+
+<div class="mx-auto max-w-md text-center">
+    <span class="mx-auto flex size-14 items-center justify-center rounded-full bg-amber-50 text-amber-600">@Icons.Render("hourglass", "size-7")</span>
+    <h2 class="mt-5 text-2xl font-bold tracking-tight text-slate-900">Registration received</h2>
+    <p class="mt-2 text-sm text-slate-500">
+        Thank you@(Model.OrganizationName is null ? "" : $", {Model.OrganizationName}")! Your organization account is
+        <strong class="font-semibold text-amber-700">waiting for the Admin's approval</strong>.
+        You can log in as soon as it is approved, and the Admin will assign your laboratory.
+    </p>
+    <a asp-page="./Login" class="lt-btn-primary mt-8 w-full py-3">Back to Log In</a>
+</div>

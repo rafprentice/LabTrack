@@ -1,6 +1,7 @@
 using LabTrack.Data;
 using LabTrack.Models;
 using LabTrack.Services;
+using LabTrack.Services.Accounts;
 using LabTrack.Services.Admin;
 using LabTrack.Services.Borrowing;
 using LabTrack.Services.Inventory;
@@ -17,9 +18,19 @@ builder.Services.AddDbContext<ApplicationDbContext>(options =>
 builder.Services.AddDatabaseDeveloperPageExceptionFilter();
 
 // ---------- ASP.NET Core Identity with roles (Admin, Organization, Student) ----------
-builder.Services.AddDefaultIdentity<ApplicationUser>(options => options.SignIn.RequireConfirmedAccount = true)
+builder.Services.AddDefaultIdentity<ApplicationUser>(options =>
+    {
+        // Only Active accounts may log in (see AccountStateConfirmation): students right after
+        // signing up, organizations once the Admin approves them. No email confirmation (offline app).
+        options.SignIn.RequireConfirmedAccount = true;
+        options.Password.RequiredLength = 8;
+    })
     .AddRoles<IdentityRole>()
     .AddEntityFrameworkStores<ApplicationDbContext>();
+builder.Services.AddScoped<IUserConfirmation<ApplicationUser>, AccountStateConfirmation>();
+
+// A deactivated account is logged out within a minute (its security stamp is checked every minute).
+builder.Services.Configure<SecurityStampValidatorOptions>(o => o.ValidationInterval = TimeSpan.FromMinutes(1));
 
 builder.Services.AddControllersWithViews();
 
@@ -30,6 +41,10 @@ builder.Services.AddScoped<IPhotoStorage, LocalPhotoStorage>();
 builder.Services.AddScoped<ILaboratoryService, LaboratoryService>();
 builder.Services.AddScoped<IEquipmentService, EquipmentService>();
 builder.Services.AddScoped<IAdminDashboardService, AdminDashboardService>();
+
+// ---------- Accounts: Register page and the Admin's Users pages ----------
+builder.Services.AddScoped<IAccountRegistration, AccountRegistration>();
+builder.Services.AddScoped<IUserAdminService, UserAdminService>();
 
 // ---------- Borrowing: same-day, return by 9:00 PM (change in appsettings.json "Borrowing") ----------
 builder.Services.Configure<BorrowingOptions>(builder.Configuration.GetSection(BorrowingOptions.Section));

@@ -29,6 +29,46 @@ public static class DemoDataPlan
         new("ana.ramos@labtrack.local", "Ana Ramos", "26004021", null)
     ];
 
+    // ---------------------------------------------------------------- Users module
+
+    /// <summary>Student details (course, year level, birthday, contact number, address).</summary>
+    public sealed record StudentProfile(string Email, string FirstName, string LastName, string Course, int YearLevel,
+                                        DateOnly BirthDate, string Phone, string Address, int RegisteredDaysAgo);
+
+    public static readonly StudentProfile[] StudentProfiles =
+    [
+        new("juan.delacruz@labtrack.local", "Juan", "Dela Cruz", "BS Information Technology", 1, new(2008, 3, 14), "09171234567", "123 Rizal St., Brgy. San Isidro, Quezon City", 150),
+        new("maria.santos@labtrack.local", "Maria", "Santos", "BS Computer Science", 2, new(2007, 7, 2), "09182345678", "45 Mabini St., Malate, Manila", 140),
+        new("luis.reyes@labtrack.local", "Luis", "Reyes", "BS Computer Engineering", 1, new(2007, 11, 21), "09193456789", "12 Bonifacio Ave., Caloocan City", 120),
+        new("chloe.sanchez@labtrack.local", "Chloe", "Sanchez", "BS Mechanical Engineering", 3, new(2005, 5, 9), "09204567890", "88 Luna St., Pasig City", 110),
+        new("mark.garcia@labtrack.local", "Mark", "Garcia", "BS Electronics Engineering", 2, new(2006, 9, 30), "09215678901", "7 Aguinaldo St., Marikina City", 95),
+        new("ana.ramos@labtrack.local", "Ana", "Ramos", "BS Physics", 1, new(2008, 1, 17), "09226789012", "301 Del Pilar St., Makati City", 60)
+    ];
+
+    /// <summary>Contact numbers and sign-up dates for the two demo organizations.</summary>
+    public static readonly (string Email, string Phone, int RegisteredDaysAgo)[] OrganizationProfiles =
+    [
+        (PhysicsSociety.Email, "09170001111", 170),
+        (RoboticsClub.Email, "09170002222", 165)
+    ];
+
+    /// <summary>Accounts that show every Users case: waiting for approval, rejected, deactivated, brand new.</summary>
+    public sealed record ExtraAccount(DemoAccount Account, AccountState State, string? Note, int RegisteredDaysAgo, string? Phone, StudentProfile? Profile);
+
+    /// <summary>When this account exists, the Users demo accounts are already loaded.</summary>
+    public const string UsersMarkerEmail = "chess.club@labtrack.local";
+
+    public static readonly ExtraAccount[] ExtraAccounts =
+    [
+        new(new(UsersMarkerEmail, "Chess Club", null, "ORG-31"), AccountState.Pending, null, 1, "09248901234", null),
+        new(new("astronomy.society@labtrack.local", "Astronomy Society", null, "ORG-35"), AccountState.Pending, null, 0, null, null),
+        new(new("gaming.guild@labtrack.local", "Gaming Guild", null, "ORG-40"), AccountState.Rejected, "Not a recognized campus organization.", 5, null, null),
+        new(new("paolo.mendoza@labtrack.local", "Paolo Mendoza", "22004567", null), AccountState.Deactivated, "Graduated in 2026.", 160, null,
+            new("paolo.mendoza@labtrack.local", "Paolo", "Mendoza", "BS Computer Science", 4, new(2004, 2, 11), "09259012345", "56 Quezon Blvd., Quiapo, Manila", 160)),
+        new(new("bea.villanueva@labtrack.local", "Bea Villanueva", "26011223", null), AccountState.Active, null, 0, null,
+            new("bea.villanueva@labtrack.local", "Bea", "Villanueva", "BS Information Technology", 1, new(2008, 6, 5), "09260123456", "19 Kalayaan Ave., Quezon City", 0))
+    ];
+
     /// <summary>Account ids created by the seeder.</summary>
     public sealed record People(string AdminId, string PhysicsOrgId, string RoboticsOrgId, IReadOnlyList<string> StudentIds);
 

@@ -1,0 +1,49 @@
+@model LabTrack.ViewModels.Users.StatusChangeViewModel
+@using LabTrack.Helpers
+@{
+    Layout = "_PortalLayout";
+    var action = Model.Deactivate ? "Deactivate" : "Reject";
+    ViewData["Title"] = $"{action} {Model.Name}";
+    ViewData["ActiveNav"] = "Users";
+}
+
+<div class="mx-auto max-w-2xl space-y-6">
+    <a asp-action="Details" asp-route-id="@Model.Id" class="inline-flex items-center gap-1.5 text-sm font-semibold text-royal hover:text-royal-dark">
+        @Icons.Render("arrow-left", "size-4") Back to @Model.Name
+    </a>
+
+    <section class="lt-card p-6 sm:p-8">
+        <span class="flex size-12 items-center justify-center rounded-full bg-rose-50 text-rose-600">@Icons.Render(Model.Deactivate ? "alert-triangle" : "x", "size-6")</span>
+        <h1 class="mt-4 text-xl font-bold tracking-tight text-slate-900">
+            @(Model.Deactivate ? $"Deactivate {Model.Name}?" : $"Reject {Model.Name}'s registration?")
+        </h1>
+        <p class="mt-2 text-sm text-slate-500">
+            @(Model.Deactivate
+                ? "They will be logged out within a minute and can't log in until you reactivate the account. Their borrowing history is kept."
+                : "The organization can't log in. If they try, LabTrack shows the reason below. You can still approve it later.")
+        </p>
+
+        @if (Model.Warnings.Count > 0)
+        {
+            <ul class="mt-5 space-y-2">
+                @foreach (var w in Model.Warnings)
+                {
+                    <li class="flex items-start gap-2 rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-800">@Icons.Render("alert-triangle", "mt-0.5 size-4 shrink-0") @w</li>
+                }
+            </ul>
+        }
+
+        <form asp-action="@action" asp-route-id="@Model.Id" method="post" class="mt-6" novalidate>
+            <div asp-validation-summary="ModelOnly" class="mb-4"></div>
+            <label asp-for="Form.Reason" class="lt-label">Reason <span class="font-normal text-slate-400">(optional, shown to them when they try to log in)</span></label>
+            <textarea asp-for="Form.Reason" rows="3" maxlength="300" class="lt-input"
+                      placeholder="@(Model.Deactivate ? "e.g. Graduated in 2026" : "e.g. Not a recognized campus organization")"></textarea>
+            <span asp-validation-for="Form.Reason"></span>
+
+            <div class="mt-6 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
+                <a asp-action="Details" asp-route-id="@Model.Id" class="lt-btn-secondary">Cancel</a>
+                <button type="submit" class="lt-btn-danger">@Icons.Render("x", "size-4") @(Model.Deactivate ? "Deactivate account" : "Reject registration")</button>
+            </div>
+        </form>
+    </section>
+</div>

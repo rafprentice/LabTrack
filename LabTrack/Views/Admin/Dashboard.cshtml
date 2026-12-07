@@ -119,9 +119,9 @@
                class="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-sm font-semibold text-slate-700 transition-colors hover:bg-slate-100">
                 @Icons.Render("download", "size-4") Export Summary
             </a>
-            <a asp-controller="Users" asp-action="Create"
+            <a asp-controller="Users" asp-action="Index"
                class="inline-flex items-center gap-2 rounded-xl bg-royal px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-royal-dark">
-                @Icons.Render("user-plus", "size-4") Add User
+                @Icons.Render("users", "size-4") Manage Users
             </a>
         </div>
     </section>
@@ -516,7 +516,7 @@
                                 </span>
                             </td>
                             <td class="@Td text-slate-500">@u.Email</td>
-                            <td class="@Td whitespace-nowrap text-slate-600">@DisplayFormat.Date(u.RegisteredAt)</td>
+                            <td class="@Td whitespace-nowrap text-slate-600">@(u.RegisteredAt is DateTime reg ? DisplayFormat.Date(reg) : "—")</td>
                             <td class="@Td">
                                 <span class="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold @badge.Css">
                                     <span class="size-1.5 rounded-full @badge.Dot"></span>@u.Status

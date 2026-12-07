@@ -1,8 +1,50 @@
-﻿@{
-    ViewData["Title"] = "Home Page";
+@model LabTrack.ViewModels.Accounts.StudentHomeViewModel
+@using LabTrack.Helpers
+@{
+    Layout = "_AuthLayout";
+    ViewData["Title"] = "Home";
+    ViewData["AuthHeading"] = $"Hi, {Model.FirstName}!";
+    ViewData["AuthText"] = Model.IsStudent
+        ? "Your LabTrack student account is ready."
+        : "You're logged in to LabTrack.";
+
+    var details = new (string Label, string? Value)[]
+    {
+        ("Student ID", Model.StudentId), ("Course", Model.Course), ("Year level", Model.YearLevel),
+        ("Age", Model.Age?.ToString()), ("Contact number", Model.Phone), ("Email", Model.Email)
+    };
 }
 
-<div class="text-center">
-    <h1 class="display-4">Welcome</h1>
-    <p>Learn about <a href="https://learn.microsoft.com/aspnet/core">building Web apps with ASP.NET Core</a>.</p>
+<div class="mx-auto max-w-md">
+    <h2 class="text-2xl font-bold tracking-tight text-slate-900">@Model.Name</h2>
+    <p class="mt-1 text-sm text-slate-500">@(Model.IsStudent ? "Student account" : "LabTrack account")</p>
+
+    @if (Model.IsStudent)
+    {
+        <dl class="mt-6 divide-y divide-slate-100 rounded-xl border border-slate-100 text-sm">
+            @foreach (var (label, value) in details.Where(d => !string.IsNullOrEmpty(d.Value)))
+            {
+                <div class="flex items-center justify-between gap-4 px-4 py-2.5">
+                    <dt class="text-slate-500">@label</dt>
+                    <dd class="text-right font-medium text-slate-800">@value</dd>
+                </div>
+            }
+        </dl>
+
+        <div class="mt-5 flex items-start gap-3 rounded-xl bg-blue-50 px-4 py-3 text-sm text-royal">
+            @Icons.Render("package", "mt-0.5 size-4 shrink-0")
+            <p>Borrowing from the student portal comes in the next LabTrack update: request equipment from a laboratory, see what is due back by 9:00 PM, and get reminders.</p>
+        </div>
+    }
+    else
+    {
+        <div class="mt-6 flex items-start gap-3 rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-800">
+            @Icons.Render("alert-triangle", "mt-0.5 size-4 shrink-0")
+            <p>This account doesn't have a LabTrack role yet. Please ask the Admin.</p>
+        </div>
+    }
+
+    <form method="post" asp-area="Identity" asp-page="/Account/Logout" class="mt-8">
+        <button type="submit" class="lt-btn-secondary w-full py-3">@Icons.Render("logout", "size-4") Log out</button>
+    </form>
 </div>

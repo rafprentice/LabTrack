@@ -1,0 +1,111 @@
+@model LabTrack.ViewModels.Users.UserEditForm
+@using System.Globalization
+@using LabTrack.Helpers
+@using LabTrack.Services.Accounts
+@using LabTrack.Validation
+@using LabTrack.ViewModels.Accounts
+@inject TimeProvider Clock
+@{
+    Layout = "_PortalLayout";
+    ViewData["Title"] = $"Edit {Model.Name}";
+    ViewData["ActiveNav"] = "Users";
+
+    var isOrg = Model.Kind == AccountKind.Organization;
+    var today = DateOnly.FromDateTime(LocalTime.Now(Clock)).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+}
+
+<div class="mx-auto max-w-3xl space-y-6">
+    <div>
+        <a asp-action="Details" asp-route-id="@Model.Id" class="inline-flex items-center gap-1.5 text-sm font-semibold text-royal hover:text-royal-dark">
+            @Icons.Render("arrow-left", "size-4") Back to @Model.Name
+        </a>
+        <h1 class="mt-2 text-2xl font-bold tracking-tight text-slate-900">Edit @(isOrg ? "organization" : "student") details</h1>
+        <p class="mt-1 text-sm text-slate-500">@Model.Email · the email and password are changed separately (Reset password).</p>
+    </div>
+
+    <form asp-action="Edit" asp-route-id="@Model.Id" method="post" novalidate>
+        <div asp-validation-summary="ModelOnly" class="mb-5"></div>
+
+        <section class="lt-card grid grid-cols-1 gap-5 p-6 sm:grid-cols-2">
+            @if (isOrg)
+            {
+                <div class="sm:col-span-2">
+                    <label asp-for="OrganizationName" class="lt-label"></label>
+                    <input asp-for="OrganizationName" class="lt-input" maxlength="150" />
+                    <span asp-validation-for="OrganizationName"></span>
+                </div>
+                <div>
+                    <label asp-for="CharterCode" class="lt-label"></label>
+                    <input asp-for="CharterCode" class="lt-input font-mono uppercase" placeholder="@AccountRules.CharterCodeExample" maxlength="20" />
+                    <span asp-validation-for="CharterCode"></span>
+                </div>
+                <div>
+                    <label asp-for="PhoneNumber" class="lt-label">Contact number <span class="font-normal text-slate-400">(optional)</span></label>
+                    <input asp-for="PhoneNumber" type="tel" class="lt-input" placeholder="@PhoneNumberFormat.Example" maxlength="20" />
+                    <span asp-validation-for="PhoneNumber"></span>
+                </div>
+            }
+            else
+            {
+                <div>
+                    <label asp-for="FirstName" class="lt-label"></label>
+                    <input asp-for="FirstName" class="lt-input" maxlength="60" />
+                    <span asp-validation-for="FirstName"></span>
+                </div>
+                <div>
+                    <label asp-for="LastName" class="lt-label"></label>
+                    <input asp-for="LastName" class="lt-input" maxlength="60" />
+                    <span asp-validation-for="LastName"></span>
+                </div>
+                <div>
+                    <label asp-for="StudentId" class="lt-label"></label>
+                    <input asp-for="StudentId" class="lt-input font-mono" placeholder="@StudentIdFormat.Example" maxlength="8" inputmode="numeric" />
+                    <span asp-validation-for="StudentId"></span>
+                </div>
+                <div>
+                    <label asp-for="YearLevel" class="lt-label"></label>
+                    <select asp-for="YearLevel" class="lt-input">
+                        <option value="">Choose…</option>
+                        @for (var y = AccountRules.MinYearLevel; y <= AccountRules.MaxYearLevel; y++)
+                        {
+                            <option value="@y">@AccountRules.YearLevelLabel(y)</option>
+                        }
+                    </select>
+                    <span asp-validation-for="YearLevel"></span>
+                </div>
+                <div class="sm:col-span-2">
+                    <label asp-for="Course" class="lt-label"></label>
+                    <input asp-for="Course" class="lt-input" maxlength="100" />
+                    <span asp-validation-for="Course"></span>
+                </div>
+                <div>
+                    <div class="flex items-end justify-between">
+                        <label asp-for="BirthDate" class="lt-label"></label>
+                        <span class="mb-1.5 text-xs font-semibold text-royal" data-age-output></span>
+                    </div>
+                    <input asp-for="BirthDate" class="lt-input" max="@today" data-age-for data-today="@today" />
+                    <span asp-validation-for="BirthDate"></span>
+                </div>
+                <div>
+                    <label asp-for="PhoneNumber" class="lt-label">Contact number</label>
+                    <input asp-for="PhoneNumber" type="tel" class="lt-input" placeholder="@PhoneNumberFormat.Example" maxlength="20" />
+                    <span asp-validation-for="PhoneNumber"></span>
+                </div>
+                <div class="sm:col-span-2">
+                    <label asp-for="Address" class="lt-label"></label>
+                    <input asp-for="Address" class="lt-input" maxlength="200" />
+                    <span asp-validation-for="Address"></span>
+                </div>
+            }
+        </section>
+
+        <div class="mt-6 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
+            <a asp-action="Details" asp-route-id="@Model.Id" class="lt-btn-secondary">Cancel</a>
+            <button type="submit" class="lt-btn-primary">@Icons.Render("check-circle", "size-4") Save changes</button>
+        </div>
+    </form>
+</div>
+
+@section Scripts {
+    <script src="~/js/auth.js" asp-append-version="true"></script>
+}

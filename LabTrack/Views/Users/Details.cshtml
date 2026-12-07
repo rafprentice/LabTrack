@@ -1,0 +1,241 @@
+@model LabTrack.ViewModels.Users.UserDetailsViewModel
+@using System.Globalization
+@using LabTrack.Helpers
+@using LabTrack.Models
+@using LabTrack.Services.Accounts
+@using LabTrack.ViewModels.Users
+@{
+    Layout = "_PortalLayout";
+    ViewData["Title"] = Model.Name;
+    ViewData["ActiveNav"] = "Users";
+
+    var inv = CultureInfo.InvariantCulture;
+    var status = UserUi.StatusBadge(Model.Status);
+    var isOrg = Model.Role == UserRole.Organization;
+    var isStudent = Model.Role == UserRole.Student;
+    string When(DateTime? utc) => utc is DateTime d ? LocalTime.FromUtc(d).ToString("MMM dd, yyyy h:mm tt", inv) : "—";
+    var currentUrl = Context.Request.Path + Context.Request.QueryString;
+
+    var profile = isOrg
+        ? new (string Label, string? Value, bool Mono)[]
+          {
+              ("Organization name", Model.Name, false), ("Charter code", Model.CharterCode, true),
+              ("Email", Model.Email, false), ("Contact number", Model.Phone, false)
+          }
+        : new (string Label, string? Value, bool Mono)[]
+          {
+              ("First name", Model.FirstName, false), ("Last name", Model.LastName, false),
+              ("Student ID", Model.StudentId, true), ("Course / program", Model.Course, false),
+              ("Year level", AccountRules.YearLevelLabel(Model.YearLevel), false),
+              ("Birthday", Model.BirthDate?.ToString("MMM dd, yyyy", inv), false),
+              ("Age", Model.Age?.ToString(inv), false), ("Contact number", Model.Phone, false),
+              ("Email", Model.Email, false), ("Address", Model.Address, false)
+          };
+    var stats = new (string Label, int Value, string Tone)[]
+    {
+        ("Requests", Model.RequestsTotal, "text-slate-900"), ("Out now", Model.OutNow, Model.OutNow > 0 ? "text-amber-600" : "text-slate-900"),
+        ("Overdue now", Model.OverdueNow, Model.OverdueNow > 0 ? "text-rose-600" : "text-slate-900"),
+        ("Returned late", Model.ReturnedLate, Model.ReturnedLate > 0 ? "text-amber-600" : "text-slate-900")
+    };
+}
+
+<div class="mx-auto max-w-[1300px] space-y-6">
+
+    @* ---------- Header ---------- *@
+    <div class="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+        <div>
+            <a asp-action="Index" class="inline-flex items-center gap-1.5 text-sm font-semibold text-royal hover:text-royal-dark">
+                @Icons.Render("arrow-left", "size-4") Back to users
+            </a>
+            <div class="mt-3 flex items-center gap-4">
+                @if (isOrg)
+                {
+                    <span class="flex size-14 shrink-0 items-center justify-center rounded-2xl bg-royal text-white">@Icons.Render("building", "size-7")</span>
+                }
+                else
+                {
+                    <span class="flex size-14 shrink-0 items-center justify-center rounded-2xl bg-blue-50 text-lg font-bold text-royal">@DisplayFormat.Initials(Model.Name)</span>
+                }
+                <div class="min-w-0">
+                    <div class="flex flex-wrap items-center gap-2">
+                        <h1 class="text-2xl font-bold tracking-tight text-slate-900">@Model.Name</h1>
+                        <span class="rounded-full px-2.5 py-1 text-xs font-semibold @UserUi.RoleBadge(Model.Role)">@UserUi.RoleLabel(Model.Role)</span>
+                        <span class="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold @status.Css">
+                            <span class="size-1.5 rounded-full @status.Dot"></span>@Model.Status
+                        </span>
+                    </div>
+                    <p class="mt-1 text-sm text-slate-500">
+                        @Model.Email
+                        · @(Model.RegisteredAt is DateTime reg ? $"registered {DisplayFormat.Date(LocalTime.FromUtc(reg))}" : "registration date not recorded")
+                    </p>
+                </div>
+            </div>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+            @if (Model.CanApprove)
+            {
+                <form method="post" asp-action="Approve" asp-route-id="@Model.Id" data-submit-once>
+                    <input type="hidden" name="returnUrl" value="@currentUrl" />
+                    <button type="submit" class="lt-btn-primary" data-busy-text="Approving…">@Icons.Render("check-circle", "size-4")<span>Approve</span></button>
+                </form>
+            }
+            @if (Model.CanReject)
+            {
+                <a asp-action="Reject" asp-route-id="@Model.Id" class="lt-btn-secondary text-rose-600">@Icons.Render("x", "size-4") Reject</a>
+            }
+            @if (Model.CanEdit)
+            {
+                <a asp-action="Edit" asp-route-id="@Model.Id" class="lt-btn-secondary">@Icons.Render("pencil", "size-4") Edit</a>
+            }
+            @if (Model.CanResetPassword)
+            {
+                <a asp-action="ResetPassword" asp-route-id="@Model.Id" class="lt-btn-secondary">@Icons.Render("settings", "size-4") Reset password</a>
+            }
+            @if (Model.CanReactivate)
+            {
+                <form method="post" asp-action="Reactivate" asp-route-id="@Model.Id" data-submit-once>
+                    <button type="submit" class="lt-btn-primary" data-busy-text="Reactivating…">@Icons.Render("undo", "size-4")<span>Reactivate</span></button>
+                </form>
+            }
+            @if (Model.CanDeactivate)
+            {
+                <a asp-action="Deactivate" asp-route-id="@Model.Id" class="lt-btn-secondary text-rose-600">@Icons.Render("x", "size-4") Deactivate</a>
+            }
+        </div>
+    </div>
+
+    @* ---------- Status banner ---------- *@
+    @switch (Model.Status)
+    {
+        case AccountState.Pending:
+            <div class="flex items-start gap-3 rounded-2xl border border-amber-200 bg-amber-50 px-5 py-4 text-sm text-amber-800" role="status">
+                @Icons.Render("hourglass", "mt-0.5 size-5 shrink-0")
+                <p><span class="font-semibold">Waiting for your approval.</span> This organization can't log in until you approve it. After approving, assign its laboratory in Equipment → Laboratories.</p>
+            </div>
+            break;
+        case AccountState.Rejected:
+            <div class="flex items-start gap-3 rounded-2xl border border-rose-200 bg-rose-50 px-5 py-4 text-sm text-rose-700" role="status">
+                @Icons.Render("x", "mt-0.5 size-5 shrink-0")
+                <p><span class="font-semibold">Registration rejected @(Model.StatusChangedAt is DateTime r ? $"on {DisplayFormat.Date(LocalTime.FromUtc(r))}" : "").</span>
+                   @(Model.StatusNote is null ? "No reason was given." : $"Reason: {Model.StatusNote}") You can still approve it later.</p>
+            </div>
+            break;
+        case AccountState.Deactivated:
+            <div class="flex items-start gap-3 rounded-2xl border border-slate-200 bg-slate-100 px-5 py-4 text-sm text-slate-700" role="status">
+                @Icons.Render("alert-triangle", "mt-0.5 size-5 shrink-0")
+                <p><span class="font-semibold">Deactivated @(Model.StatusChangedAt is DateTime d ? $"on {DisplayFormat.Date(LocalTime.FromUtc(d))}" : "").</span>
+                   @(Model.StatusNote is null ? "No reason was given." : $"Reason: {Model.StatusNote}") This account can't log in. Its borrowing history is kept.</p>
+            </div>
+            break;
+    }
+    @if (Model.IsSelf)
+    {
+        <p class="flex items-center gap-2 rounded-xl bg-blue-50 px-4 py-3 text-sm text-royal">@Icons.Render("user", "size-4") This is your own account.</p>
+    }
+
+    <div class="grid grid-cols-1 gap-6 lg:grid-cols-3">
+
+        @* ==================== LEFT ==================== *@
+        <div class="space-y-6 lg:col-span-2">
+            <section class="lt-card p-6">
+                <h2 class="text-base font-bold text-slate-900">@(isOrg ? "Organization details" : isStudent ? "Student details" : "Account details")</h2>
+                <dl class="mt-4 grid grid-cols-1 gap-x-8 gap-y-4 sm:grid-cols-2">
+                    @foreach (var (label, value, mono) in profile)
+                    {
+                        <div class="@(label == "Address" ? "sm:col-span-2" : "")">
+                            <dt class="text-xs font-semibold uppercase tracking-wider text-slate-400">@label</dt>
+                            <dd class="mt-1 @(mono ? "font-mono" : "") text-sm text-slate-800">@(string.IsNullOrEmpty(value) ? "—" : value)</dd>
+                        </div>
+                    }
+                </dl>
+            </section>
+
+            <section class="lt-card overflow-hidden">
+                <div class="p-6 pb-4">
+                    <h2 class="text-base font-bold text-slate-900">Borrowing</h2>
+                    <p class="text-xs text-slate-500">Requests this account made as a borrower@(isOrg ? " (requests to its own laboratories are under Borrow Requests)" : "")</p>
+                </div>
+                <dl class="grid grid-cols-2 gap-px border-y border-slate-100 bg-slate-100 sm:grid-cols-4">
+                    @foreach (var (label, value, tone) in stats)
+                    {
+                        <div class="bg-white px-6 py-4">
+                            <dt class="text-xs font-semibold uppercase tracking-wider text-slate-400">@label</dt>
+                            <dd class="mt-1 text-2xl font-bold @tone">@value.ToString("N0", inv)</dd>
+                        </div>
+                    }
+                </dl>
+                @if (Model.RecentRequests.Count == 0)
+                {
+                    <p class="px-6 py-8 text-center text-sm text-slate-500">No borrow requests yet.</p>
+                }
+                else
+                {
+                    <ul class="divide-y divide-slate-100">
+                        @foreach (var r in Model.RecentRequests)
+                        {
+                            var badge = BorrowUi.StatusBadge(r.Status);
+                            <li class="flex items-center gap-4 px-6 py-3">
+                                <a asp-controller="BorrowRequests" asp-action="Details" asp-route-id="@r.Id" class="w-24 shrink-0 font-mono text-sm font-semibold text-royal hover:text-royal-dark">@r.ReferenceNo</a>
+                                <div class="min-w-0 flex-1">
+                                    <p class="truncate text-sm text-slate-800">@(r.FirstItem ?? "—")@(r.ItemCount > 1 ? $" +{r.ItemCount - 1} more" : "")</p>
+                                    <p class="truncate text-xs text-slate-400">@r.Laboratory · @DisplayFormat.Date(r.BorrowDate.ToDateTime(TimeOnly.MinValue))</p>
+                                </div>
+                                <span class="inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold @badge.Css">
+                                    <span class="size-1.5 rounded-full @badge.Dot"></span>@r.Status
+                                </span>
+                            </li>
+                        }
+                    </ul>
+                }
+            </section>
+        </div>
+
+        @* ==================== RIGHT ==================== *@
+        <div class="space-y-6">
+            <section class="lt-card p-6">
+                <h2 class="text-xs font-semibold uppercase tracking-wider text-slate-400">Account</h2>
+                <dl class="mt-4 space-y-3 text-sm">
+                    <div class="flex justify-between gap-4"><dt class="text-slate-500">Role</dt><dd class="font-medium text-slate-800">@UserUi.RoleLabel(Model.Role)</dd></div>
+                    <div class="flex justify-between gap-4"><dt class="text-slate-500">Status</dt><dd class="font-medium text-slate-800">@Model.Status</dd></div>
+                    <div class="flex justify-between gap-4"><dt class="text-slate-500">Registered</dt><dd class="text-right text-slate-800">@When(Model.RegisteredAt)</dd></div>
+                    <div class="flex justify-between gap-4"><dt class="text-slate-500">Status changed</dt><dd class="text-right text-slate-800">@When(Model.StatusChangedAt)</dd></div>
+                    <div class="flex justify-between gap-4"><dt class="text-slate-500">Can log in</dt><dd class="font-medium @(Model.Status == AccountState.Active ? "text-emerald-600" : "text-rose-600")">@(Model.Status == AccountState.Active ? "Yes" : "No")</dd></div>
+                </dl>
+            </section>
+
+            @if (isOrg)
+            {
+                <section class="lt-card p-6">
+                    <h2 class="text-xs font-semibold uppercase tracking-wider text-slate-400">Laboratories</h2>
+                    @if (Model.Laboratories.Count == 0)
+                    {
+                        <p class="mt-3 text-sm text-slate-500">
+                            No laboratory yet.
+                            @(Model.Status == AccountState.Active ? "Assign one in Equipment → Laboratories (Edit → Managed by)." : "Assign one after approving the account.")
+                        </p>
+                        <a asp-controller="Laboratories" asp-action="Index" class="lt-btn-secondary mt-4 w-full">@Icons.Render("building", "size-4") Open Laboratories</a>
+                    }
+                    else
+                    {
+                        <ul class="mt-3 space-y-2">
+                            @foreach (var l in Model.Laboratories)
+                            {
+                                <li>
+                                    <a asp-controller="Laboratories" asp-action="Edit" asp-route-id="@l.Id" class="flex items-center justify-between gap-3 rounded-xl border border-slate-100 px-4 py-3 text-sm hover:border-blue-200 hover:bg-blue-50/40">
+                                        <span class="font-medium text-slate-800">@l.Name</span>
+                                        <span class="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[11px] text-slate-500">@l.Code</span>
+                                    </a>
+                                </li>
+                            }
+                        </ul>
+                    }
+                </section>
+            }
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script src="~/js/inventory.js" asp-append-version="true"></script>
+}

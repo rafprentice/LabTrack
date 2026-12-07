@@ -1,9 +1,11 @@
 using LabTrack.Data;
 using LabTrack.Helpers;
 using LabTrack.Models;
+using LabTrack.Services.Accounts;
 using LabTrack.Services.Borrowing;
 using LabTrack.ViewModels;
 using LabTrack.ViewModels.Admin;
+using LabTrack.ViewModels.Users;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 
@@ -11,8 +13,8 @@ namespace LabTrack.Services.Admin;
 
 /// <summary>
 /// Admin Dashboard backed by the database.
-///   Live:       equipment cards, borrowing cards, monthly chart, recent activity, recent borrow requests.
-///   Still zero: Recent Registrations (account approval isn't built yet).
+///   Live: equipment cards, borrowing cards, monthly chart, recent activity, recent borrow requests,
+///         and Recent Registrations (approve / reject organizations, from IUserAdminService).
 /// </summary>
 public class AdminDashboardService : IAdminDashboardService
 {
@@ -21,12 +23,14 @@ public class AdminDashboardService : IAdminDashboardService
     private readonly ApplicationDbContext _db;
     private readonly TimeProvider _clock;
     private readonly BorrowingOptions _options;
+    private readonly IUserAdminService _accounts;
 
-    public AdminDashboardService(ApplicationDbContext db, TimeProvider clock, IOptions<BorrowingOptions> options)
+    public AdminDashboardService(ApplicationDbContext db, TimeProvider clock, IOptions<BorrowingOptions> options, IUserAdminService accounts)
     {
         _db = db;
         _clock = clock;
         _options = options.Value;
+        _accounts = accounts;
     }
 
     public async Task<AdminDashboardViewModel> GetDashboardAsync(string currentUserId, DashboardQuery query, CancellationToken ct = default)
@@ -76,9 +80,8 @@ public class AdminDashboardService : IAdminDashboardService
             BorrowFilter = query.Borrow,
             BorrowRequests = await RecentRequestsAsync(query.Borrow, query.BorrowPage, nowUtc, ct),
 
-            // Account approval isn't built yet
             RegistrationFilter = query.Reg,
-            Registrations = PagedResult<RegistrationRowViewModel>.Empty()
+            Registrations = await _accounts.RecentRegistrationsAsync(query.Reg, query.RegPage, ct)
         };
     }
 
@@ -204,11 +207,18 @@ public class AdminDashboardService : IAdminDashboardService
         return items.OrderByDescending(i => i.AtUtc).Take(5).Select(i => i.Item).ToList();
     }
 
-    public Task<RegistrationActionResult> ApproveRegistrationAsync(string userId, CancellationToken ct = default) =>
-        Task.FromResult(RegistrationActionResult.NotFound); // account approval not built yet
+    public async Task<RegistrationActionResult> ApproveRegistrationAsync(string userId, CancellationToken ct = default) =>
+        ToRegistrationResult(await _accounts.ApproveAsync(userId, ct));
 
-    public Task<RegistrationActionResult> RejectRegistrationAsync(string userId, CancellationToken ct = default) =>
-        Task.FromResult(RegistrationActionResult.NotFound);
+    public async Task<RegistrationActionResult> RejectRegistrationAsync(string userId, CancellationToken ct = default) =>
+        ToRegistrationResult(await _accounts.RejectAsync(userId, reason: null, ct));
+
+    private static RegistrationActionResult ToRegistrationResult(UserActionResult r) => r.Outcome switch
+    {
+        UserActionOutcome.Done => RegistrationActionResult.Success,
+        UserActionOutcome.NotFound => RegistrationActionResult.NotFound,
+        _ => RegistrationActionResult.NotPending
+    };
 
     /// <summary>
     /// Growth of total units this month: 40 units before, 50 now -> +25%.

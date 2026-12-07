@@ -105,7 +105,7 @@ public class LaboratoryService : ILaboratoryService
     public async Task FillFormAsync(LaboratoryFormViewModel form, UserScope scope, CancellationToken ct = default)
     {
         form.IsAdmin = scope.IsAdmin;
-        form.Organizations = scope.IsAdmin ? await _users.GetOrganizationsAsync() : [];
+        form.Organizations = scope.IsAdmin ? await _users.GetOrganizationsAsync(alsoInclude: await CurrentOrganizationIdAsync(form.Id, ct)) : [];
         if (form.Id.HasValue)
         {
             var id = form.Id.Value;
@@ -184,13 +184,19 @@ public class LaboratoryService : ILaboratoryService
 
         if (scope.IsAdmin && !string.IsNullOrWhiteSpace(form.OrganizationId))
         {
-            var orgs = await _users.GetOrganizationsAsync();
+            var orgs = await _users.GetOrganizationsAsync(alsoInclude: await CurrentOrganizationIdAsync(existingId, ct));
             if (orgs.All(o => o.Id != form.OrganizationId))
                 return ServiceResult.Fail(nameof(form.OrganizationId), "Choose an organization from the list.");
         }
 
         return null;
     }
+
+    /// <summary>The organization a saved laboratory has now (null for a new lab).</summary>
+    private async Task<string?> CurrentOrganizationIdAsync(int? labId, CancellationToken ct) =>
+        labId is int id
+            ? await _db.Laboratories.Where(l => l.Id == id).Select(l => l.OrganizationId).FirstOrDefaultAsync(ct)
+            : null;
 
     private static string? Clean(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 }

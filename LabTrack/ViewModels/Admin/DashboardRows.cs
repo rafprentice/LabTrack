@@ -66,7 +66,8 @@ public class RegistrationRowViewModel
     public string Code { get; set; } = string.Empty;
 
     public string Email { get; set; } = string.Empty;
-    public DateTime RegisteredAt { get; set; }
+    /// <summary>Philippine time. Empty for accounts made before sign-up dates were recorded.</summary>
+    public DateTime? RegisteredAt { get; set; }
     public AccountStatus Status { get; set; }
 
     public string Initials => DisplayFormat.Initials(Name);

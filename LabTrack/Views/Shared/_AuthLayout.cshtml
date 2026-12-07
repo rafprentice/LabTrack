@@ -1,0 +1,53 @@
+@using LabTrack.Helpers
+@*
+    Layout for the account pages (Log In, Register, ...): a blue welcome panel on the left and the form on the right.
+    Pages set:
+      ViewData["Title"]        browser tab title
+      ViewData["AuthHeading"]  big text on the blue panel, e.g. "Welcome back!"
+      ViewData["AuthText"]     smaller text under it
+      ViewData["AuthWide"]     true for long forms (Register)
+*@
+@{
+    var wide = ViewData["AuthWide"] as bool? ?? false;
+}
+<!DOCTYPE html>
+<html lang="en" class="h-full">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>@ViewData["Title"] | LabTrack</title>
+    <link rel="stylesheet" href="~/css/labtrack.css" asp-append-version="true" />
+</head>
+<body class="min-h-full bg-[#e8eef9] font-sans text-slate-700 antialiased">
+    <main class="flex min-h-screen items-center justify-center px-4 py-8 sm:px-8">
+        <div class="grid w-full @(wide ? "max-w-5xl" : "max-w-4xl") overflow-hidden rounded-3xl bg-white shadow-xl shadow-blue-900/10 md:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
+
+            @* ---------- Blue panel ---------- *@
+            <aside class="relative flex flex-col overflow-hidden bg-gradient-to-br from-blue-600 to-blue-800 px-7 py-6 text-white md:px-10 md:py-10">
+                <span class="pointer-events-none absolute -left-16 -top-16 size-56 rounded-full bg-white/5" aria-hidden="true"></span>
+                <span class="pointer-events-none absolute -bottom-24 -right-20 size-72 rounded-full bg-white/5" aria-hidden="true"></span>
+
+                <a href="~/" class="relative flex items-center gap-3">
+                    <span class="flex size-10 items-center justify-center rounded-xl bg-white text-royal shadow-sm">@Icons.Render("flask", "size-5")</span>
+                    <span class="text-lg font-bold tracking-tight">LabTrack</span>
+                </a>
+
+                <div class="relative mt-6 md:my-auto md:py-10">
+                    <h1 class="text-2xl font-bold tracking-tight md:text-3xl">@ViewData["AuthHeading"]</h1>
+                    <p class="mt-2 max-w-xs text-sm text-blue-100">@ViewData["AuthText"]</p>
+                </div>
+
+                <p class="relative hidden text-xs text-blue-200 md:block">&copy; 2026 Quia-ot, Kemar &amp; Bauzon. All rights reserved.</p>
+            </aside>
+
+            @* ---------- Form ---------- *@
+            <section class="px-6 py-8 sm:px-10 md:py-10">
+                @RenderBody()
+            </section>
+        </div>
+    </main>
+
+    <script src="~/js/auth.js" asp-append-version="true"></script>
+    @await RenderSectionAsync("Scripts", required: false)
+</body>
+</html>

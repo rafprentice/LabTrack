@@ -1,0 +1,20 @@
+@page
+@model LabTrack.Areas.Identity.Pages.Account.AccessDeniedModel
+@{
+    Layout = "/Views/Shared/_AuthLayout.cshtml";
+    ViewData["Title"] = "No access";
+    ViewData["AuthHeading"] = "Not for this account";
+    ViewData["AuthText"] = "Each LabTrack account only sees the pages for its role.";
+}
+
+<div class="mx-auto max-w-md">
+    <span class="flex size-12 items-center justify-center rounded-full bg-rose-50 text-rose-600">@Icons.Render("alert-triangle", "size-6")</span>
+    <h2 class="mt-5 text-2xl font-bold tracking-tight text-slate-900">You don't have access to that page</h2>
+    <p class="mt-2 text-sm text-slate-500">That page is for another kind of account (for example, Admin only). Go back to your home page, or log in with a different account.</p>
+    <div class="mt-8 flex flex-col gap-3 sm:flex-row">
+        <a href="~/" class="lt-btn-primary flex-1 py-3">Go to my home page</a>
+        <form method="post" asp-page="./Logout" class="flex-1">
+            <button type="submit" class="lt-btn-secondary w-full py-3">Log out</button>
+        </form>
+    </div>
+</div>
