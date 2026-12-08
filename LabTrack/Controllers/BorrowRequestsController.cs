@@ -2,6 +2,7 @@ using LabTrack.Helpers;
 using LabTrack.Services;
 using LabTrack.Services.Borrowing;
 using LabTrack.ViewModels.Borrowing;
+using LabTrack.ViewModels.Students;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -50,34 +51,62 @@ public class BorrowRequestsController : Controller
         return File(bytes, "text/csv", $"labtrack-borrow-requests-{date}.csv");
     }
 
-    // ------------------------------------------------------------ laboratory actions (POST, from the request's page)
+    // GET /BorrowRequests/Today?lab=3   the day's work for the labs this user handles
+    [HttpGet]
+    public async Task<IActionResult> Today(int? lab, CancellationToken ct) =>
+        View(await _workflow.GetTodayAsync(Scope, lab, ct));
+
+    // GET /BorrowRequests/Live?lab=3   {"stamp":"..."}: Today refreshes itself when this changes
+    [HttpGet]
+    public async Task<IActionResult> Live(int? lab, CancellationToken ct)
+    {
+        Response.Headers.CacheControl = "no-store";
+        return Json(new { stamp = await _workflow.LabStampAsync(Scope, lab, ct) });
+    }
+
+    // ------------------------------------------------------------ laboratory actions (POST, from the request's page or Today)
+    // returnUrl: where to go afterwards (Today); otherwise the request's page.
 
     [HttpPost]
     [ValidateAntiForgeryToken]
-    public async Task<IActionResult> Approve(int id, CancellationToken ct) => Done(id, await _workflow.ApproveAsync(id, Scope, ct));
+    public async Task<IActionResult> Approve(int id, string? returnUrl, CancellationToken ct) =>
+        Done(id, await _workflow.ApproveAsync(id, Scope, ct), returnUrl);
 
     [HttpPost]
     [ValidateAntiForgeryToken]
-    public async Task<IActionResult> Reject(int id, string? note, CancellationToken ct) => Done(id, await _workflow.RejectAsync(id, note, Scope, ct));
+    public async Task<IActionResult> Reject(int id, string? note, string? returnUrl, CancellationToken ct) =>
+        Done(id, await _workflow.RejectAsync(id, note, Scope, ct), returnUrl);
 
     // Approved, not picked up yet (e.g. the item broke): the student sees the reason
     [HttpPost]
     [ValidateAntiForgeryToken]
-    public async Task<IActionResult> CancelApproval(int id, string? reason, CancellationToken ct) => Done(id, await _workflow.CancelApprovalAsync(id, reason, Scope, ct));
+    public async Task<IActionResult> CancelApproval(int id, string? reason, string? returnUrl, CancellationToken ct) =>
+        Done(id, await _workflow.CancelApprovalAsync(id, reason, Scope, ct), returnUrl);
 
+    // The student's pick-up code must match
     [HttpPost]
     [ValidateAntiForgeryToken]
-    public async Task<IActionResult> PickUp(int id, CancellationToken ct) => Done(id, await _workflow.PickUpAsync(id, Scope, ct));
+    public async Task<IActionResult> PickUp(int id, string? code, string? returnUrl, CancellationToken ct) =>
+        Done(id, await _workflow.PickUpAsync(id, code, Scope, ct), returnUrl);
 
+    // "All back": everything still out came back fine
     [HttpPost]
     [ValidateAntiForgeryToken]
-    public async Task<IActionResult> Return(int id, CancellationToken ct) => Done(id, await _workflow.ReturnAsync(id, Scope, ct));
+    public async Task<IActionResult> Return(int id, string? returnUrl, CancellationToken ct) =>
+        Done(id, await _workflow.ReturnAsync(id, Scope, ct), returnUrl);
 
-    private IActionResult Done(int id, WorkflowResult result)
+    // Part of the items, or some came back damaged / missing
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> RecordReturn(int id, ReturnForm form, CancellationToken ct) =>
+        Done(id, await _workflow.RecordReturnAsync(id, form, Scope, ct), null);
+
+    private IActionResult Done(int id, WorkflowResult result, string? returnUrl)
     {
         if (result.NotFound) return NotFound();
         TempData["Flash"] = result.Message;
         TempData["FlashType"] = result.Ok ? "success" : "warning";
+        if (!string.IsNullOrEmpty(returnUrl) && Url.IsLocalUrl(returnUrl)) return LocalRedirect(returnUrl);
         return RedirectToAction(nameof(Details), new { id });
     }
 }

@@ -116,11 +116,80 @@
                                 <a asp-controller="Equipment" asp-action="Details" asp-route-id="@i.EquipmentId" class="font-semibold text-slate-900 hover:text-royal">@i.Name</a>
                                 <p class="text-xs text-slate-400">@(string.IsNullOrEmpty(i.BrandModel) ? i.CategoryName : $"{i.BrandModel} · {i.CategoryName}")</p>
                             </div>
-                            <span class="rounded-lg bg-slate-100 px-3 py-1 text-sm font-bold text-slate-700">×@i.Quantity</span>
+                            <div class="shrink-0 text-right">
+                                <span class="rounded-lg bg-slate-100 px-3 py-1 text-sm font-bold text-slate-700">×@i.Quantity</span>
+                                @if (i.ReturnedQuantity + i.DamagedQuantity + i.MissingQuantity > 0 && (i.ReturnedQuantity != i.Quantity))
+                                {
+                                    <p class="mt-1.5 flex flex-wrap justify-end gap-1 text-[11px] font-semibold">
+                                        @if (i.ReturnedQuantity > 0) { <span class="rounded-full bg-emerald-50 px-2 py-0.5 text-emerald-700">@i.ReturnedQuantity back</span> }
+                                        @if (i.DamagedQuantity > 0) { <span class="rounded-full bg-amber-50 px-2 py-0.5 text-amber-700">@i.DamagedQuantity damaged</span> }
+                                        @if (i.MissingQuantity > 0) { <span class="rounded-full bg-rose-50 px-2 py-0.5 text-rose-700">@i.MissingQuantity missing</span> }
+                                        @if (i.Outstanding > 0) { <span class="rounded-full bg-slate-100 px-2 py-0.5 text-slate-600">@i.Outstanding still out</span> }
+                                    </p>
+                                }
+                            </div>
                         </li>
                     }
                 </ul>
             </section>
+
+            @if (canReturn)
+            {
+                @* ---------- Record the return (in parts, or with damaged / missing units) ---------- *@
+                <section id="record-return" class="lt-card scroll-mt-24 overflow-hidden" aria-labelledby="record-return-title">
+                    <div class="p-6 pb-4">
+                        <h2 id="record-return-title" class="text-base font-bold text-slate-900">Record the return</h2>
+                        <p class="text-xs text-slate-500">For each item, enter how many came back fine, damaged or missing. Anything left stays out@(Model.Status == BorrowStatus.Overdue ? " (and overdue)" : $" until {dueLocal.ToString("h:mm tt", inv)}").</p>
+                    </div>
+                    <form method="post" asp-action="RecordReturn" asp-route-id="@Model.Id" data-submit-once data-return-form>
+                        @* A table on wide screens, stacked rows on phones *@
+                        <div class="border-t border-slate-100">
+                            <div class="hidden grid-cols-[minmax(0,1fr)_5rem_6rem_6rem_6rem] gap-3 bg-slate-50 px-6 py-2.5 text-xs font-semibold uppercase tracking-wider text-slate-500 sm:grid">
+                                <span>Item</span>
+                                <span class="text-center">Still out</span>
+                                <span class="text-center text-emerald-700">Back, fine</span>
+                                <span class="text-center text-amber-700">Damaged</span>
+                                <span class="text-center text-rose-700">Missing</span>
+                            </div>
+                            <div class="divide-y divide-slate-100">
+                                @foreach (var i in Model.Items.Where(x => x.Outstanding > 0))
+                                {
+                                    <div data-return-line data-outstanding="@i.Outstanding" data-name="@i.Name"
+                                         class="grid grid-cols-3 gap-3 px-6 py-3.5 sm:grid-cols-[minmax(0,1fr)_5rem_6rem_6rem_6rem] sm:items-center">
+                                        <div class="col-span-3 sm:col-span-1">
+                                            <p class="font-semibold text-slate-900">@i.Name <span class="font-normal text-slate-500 sm:hidden">· @i.Outstanding still out</span></p>
+                                            <p class="hidden text-xs font-medium text-rose-600" data-line-error></p>
+                                        </div>
+                                        <p class="hidden text-center font-bold text-slate-700 sm:block">@i.Outstanding</p>
+                                        @foreach (var (field, label, tone) in new[] { ("Good", "Back, fine", "text-emerald-700"), ("Damaged", "Damaged", "text-amber-700"), ("Missing", "Missing", "text-rose-700") })
+                                        {
+                                            <label class="block text-center">
+                                                <span class="mb-1 block text-[11px] font-semibold uppercase tracking-wider @tone sm:sr-only">@label</span>
+                                                <input type="number" name="@(field)[@i.ItemId]" value="0" min="0" max="@i.Outstanding" step="1" inputmode="numeric"
+                                                       data-return-@field.ToLowerInvariant() aria-label="@i.Name: @label"
+                                                       class="lt-input w-full py-1.5 text-center sm:mx-auto sm:w-20" />
+                                            </label>
+                                        }
+                                    </div>
+                                }
+                            </div>
+                        </div>
+                        <div class="space-y-3 border-t border-slate-100 p-6">
+                            <div>
+                                <label for="return-note" class="lt-label">Note <span class="font-normal text-slate-400" data-note-hint>(needed for damaged or missing units; the student sees it)</span></label>
+                                <textarea id="return-note" name="Note" rows="2" maxlength="@BorrowWorkflowRules.NoteMaxLength" class="lt-input resize-none"
+                                          placeholder="e.g. Probe 2 is cracked. / 1 caliper wasn't returned; the student will look for it."></textarea>
+                            </div>
+                            <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                                <p class="text-xs text-slate-500" data-return-summary>Enter what came back.</p>
+                                <button type="submit" class="lt-btn-primary disabled:opacity-60" data-return-save disabled data-busy-text="Saving…">
+                                    @Icons.Render("check-circle", "size-4")<span>Save return</span>
+                                </button>
+                            </div>
+                        </div>
+                    </form>
+                </section>
+            }
 
             @* ---------- Purpose ---------- *@
             <section class="lt-card p-6">
@@ -203,8 +272,21 @@
                     {
                         if (canPickUp)
                         {
-                            <p class="mt-2 text-sm text-slate-600">Hand the items to @Model.BorrowerName, then mark them as picked up. They're due back by @dueLocal.ToString("h:mm tt", inv) today. If nobody comes by then, the approval ends by itself.</p>
-                            <form method="post" asp-action="PickUp" asp-route-id="@Model.Id" data-submit-once class="mt-4">
+                            <p class="mt-2 text-sm text-slate-600">
+                                @(Model.PickUpCode is null
+                                    ? $"Hand the items to {Model.BorrowerName}, then mark them as picked up."
+                                    : $"Ask {Model.BorrowerName} for the pick-up code on their phone, hand the items over, then mark them as picked up.")
+                                They're due back by @dueLocal.ToString("h:mm tt", inv) today. If nobody comes by then, the approval ends by itself.
+                            </p>
+                            <form method="post" asp-action="PickUp" asp-route-id="@Model.Id" data-submit-once class="mt-4 space-y-3">
+                                @if (Model.PickUpCode is not null)
+                                {
+                                    <div>
+                                        <label for="pickup-code" class="lt-label">Student's pick-up code</label>
+                                        <input id="pickup-code" name="code" required maxlength="7" autocomplete="off" autocapitalize="characters" spellcheck="false"
+                                               placeholder="e.g. K7P-2QX" data-pickup-code class="lt-input text-center font-mono text-lg uppercase tracking-[0.3em]" />
+                                    </div>
+                                }
                                 <button type="submit" data-busy-text="Saving…" class="lt-btn-primary w-full disabled:opacity-60">
                                     @Icons.Render("shopping-bag", "size-4")<span>Mark as picked up</span>
                                 </button>
@@ -235,14 +317,17 @@
                     else if (canReturn)
                     {
                         <p class="mt-2 text-sm text-slate-600">
-                            Check that every item is back and working, then mark the request as returned.
+                            @(Model.PartlyReturned ? $"{Model.OutstandingUnits} {(Model.OutstandingUnits == 1 ? "unit is" : "units are")} still out." : "Check that every item is back and working.")
                             @(Model.Status == BorrowStatus.Overdue ? "It will be recorded as a late return." : "")
                         </p>
                         <form method="post" asp-action="Return" asp-route-id="@Model.Id" data-submit-once class="mt-4">
                             <button type="submit" data-busy-text="Saving…" class="lt-btn-primary w-full disabled:opacity-60">
-                                @Icons.Render("undo", "size-4")<span>Mark as returned</span>
+                                @Icons.Render("undo", "size-4")<span>@(Model.PartlyReturned ? "The rest is back, all fine" : "All back, nothing wrong")</span>
                             </button>
                         </form>
+                        <a href="#record-return" class="mt-2 flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50">
+                            @Icons.Render("clipboard", "size-4") Part of it, or something's wrong…
+                        </a>
                     }
                 </section>
             }
@@ -295,4 +380,5 @@
 
 @section Scripts {
     <script src="~/js/inventory.js" asp-append-version="true"></script>
+    <script src="~/js/lab-actions.js" asp-append-version="true"></script>
 }

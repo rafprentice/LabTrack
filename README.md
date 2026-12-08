@@ -177,5 +177,6 @@ More details: docs/BORROW-REQUESTS.md
 | Notifications & Settings | [docs/NOTIFICATIONS-SETTINGS.md](docs/NOTIFICATIONS-SETTINGS.md) |
 | Student Portal | [docs/STUDENT-PORTAL.md](docs/STUDENT-PORTAL.md) |
 | Request Equipment & lab actions | [docs/REQUEST-EQUIPMENT.md](docs/REQUEST-EQUIPMENT.md) |
+| Return checks, pick-up codes, Today | [docs/RETURN-CHECKS.md](docs/RETURN-CHECKS.md) |
 
 ![Returns & Overdue](docs/screenshots/returns-overdue.png)

@@ -1,0 +1,222 @@
+@model LabTrack.ViewModels.Borrowing.LabTodayViewModel
+@using System.Globalization
+@using LabTrack.Helpers
+@using LabTrack.Services.Borrowing
+@using LabTrack.ViewModels.Borrowing
+@*
+    Today: the day's work for the laboratories this user handles (its organization's labs, or the Admin's
+    labs without an organization). To approve, to hand out (pick-up code), out now and overdue, with the
+    actions right on the cards. Refreshes itself when something changes (live-refresh.js).
+*@
+@{
+    Layout = "_PortalLayout";
+    ViewData["Title"] = "Today";
+    ViewData["ActiveNav"] = "Today";
+    ViewData["LiveStamp"] = Model.LiveStamp;
+    ViewData["LiveUrl"] = Url.Action("Live", new { lab = Model.LabId });
+
+    var inv = CultureInfo.InvariantCulture;
+    var here = Context.Request.Path + Context.Request.QueryString;
+    string Clock(DateTime utc) => LocalTime.FromUtc(utc).ToString("h:mm tt", inv);
+    var multiLab = Model.Labs.Count > 1;
+    var sections = new[]
+    {
+        (Key: "approve", Title: "To approve", Icon: "inbox", Tone: "blue", Items: Model.ToApprove,
+         Empty: Model.RequestsOpen ? "No requests waiting. New ones show up here by themselves." : $"Requests for today closed at {Model.ReturnTimeLabel}."),
+        (Key: "handout", Title: "To hand out", Icon: "shopping-bag", Tone: "emerald", Items: Model.ToHandOut,
+         Empty: "Nothing approved is waiting to be picked up."),
+        (Key: "overdue", Title: "Overdue", Icon: "alert-triangle", Tone: "rose", Items: Model.Overdue,
+         Empty: "Nothing overdue."),
+        (Key: "out", Title: "Out now", Icon: "clock", Tone: "amber", Items: Model.OutNow,
+         Empty: $"Nothing out. Items picked up today show here until they're back (by {Model.ReturnTimeLabel})."),
+    };
+    string ToneBg(string tone) => tone switch { "emerald" => "bg-emerald-50 text-emerald-600", "rose" => "bg-rose-50 text-rose-600", "amber" => "bg-amber-50 text-amber-600", _ => "bg-blue-50 text-royal" };
+}
+
+<div class="mx-auto max-w-[1400px] space-y-6">
+
+    @* ==================== HEADER ==================== *@
+    <section class="lt-card flex flex-col gap-5 p-6 lg:flex-row lg:items-center lg:justify-between">
+        <div>
+            <p class="text-xs font-semibold uppercase tracking-wider text-royal">@Model.NowLocal.ToString("dddd, MMMM d", inv)</p>
+            <h1 class="mt-1 text-2xl font-bold tracking-tight text-slate-900">Today</h1>
+            <p class="mt-1 text-sm text-slate-500">
+                Approve, hand out and take back equipment for
+                @(Model.Labs.Count == 0 ? "your laboratories" : Model.LabId is int one ? Model.Labs.First(l => l.Id == one).Name : multiLab ? "all your laboratories" : Model.Labs[0].Name).
+                Everything goes back by @Model.ReturnTimeLabel. This page updates by itself.
+            </p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+            @if (multiLab)
+            {
+                <form method="get" asp-action="Today" data-clean-get>
+                    <label class="sr-only" for="today-lab">Laboratory</label>
+                    <select id="today-lab" name="lab" class="lt-input py-2" data-autosubmit>
+                        <option value="">All my laboratories</option>
+                        @foreach (var l in Model.Labs)
+                        {
+                            <option value="@l.Id" selected="@(Model.LabId == l.Id)">@l.Name</option>
+                        }
+                    </select>
+                </form>
+            }
+            <span class="inline-flex items-center gap-1.5 rounded-xl bg-emerald-50 px-3.5 py-2 text-sm font-semibold text-emerald-700">
+                @Icons.Render("check-circle", "size-4") @Model.ReturnedToday returned today
+            </span>
+        </div>
+    </section>
+
+    @if (Model.Labs.Count == 0)
+    {
+        <section class="lt-card px-6 py-14 text-center">
+            <span class="mx-auto flex size-12 items-center justify-center rounded-full bg-blue-50 text-royal">@Icons.Render("building", "size-6")</span>
+            <p class="mt-3 text-sm font-semibold text-slate-700">You don't handle any laboratory</p>
+            <p class="mx-auto mt-1 max-w-md text-xs text-slate-500">Each laboratory's organization handles its requests. The Admin handles laboratories without an organization.</p>
+        </section>
+    }
+    else
+    {
+        @* ==================== COUNTS ==================== *@
+        <nav class="grid grid-cols-2 gap-3 lg:grid-cols-4" aria-label="Sections">
+            @foreach (var sec in sections)
+            {
+                <a href="#@sec.Key" class="lt-card flex items-center gap-3 p-4 transition-colors hover:bg-slate-50">
+                    <span class="flex size-10 shrink-0 items-center justify-center rounded-xl @ToneBg(sec.Tone)">@Icons.Render(sec.Icon, "size-5")</span>
+                    <span>
+                        <span class="block text-2xl font-bold @(sec.Key == "overdue" && sec.Items.Count > 0 ? "text-rose-600" : "text-slate-900")">@sec.Items.Count</span>
+                        <span class="block text-xs font-semibold text-slate-500">@sec.Title</span>
+                    </span>
+                </a>
+            }
+        </nav>
+
+        @* ==================== SECTIONS ==================== *@
+        <div class="grid grid-cols-1 gap-6 xl:grid-cols-2 xl:items-start">
+            @foreach (var sec in sections)
+            {
+                <section id="@sec.Key" class="lt-card scroll-mt-24 overflow-hidden" aria-labelledby="@sec.Key-title">
+                    <div class="flex items-center justify-between gap-3 p-5 pb-4">
+                        <h2 id="@sec.Key-title" class="flex items-center gap-2 text-base font-bold text-slate-900">
+                            <span class="flex size-8 items-center justify-center rounded-lg @ToneBg(sec.Tone)">@Icons.Render(sec.Icon, "size-4")</span>
+                            @sec.Title
+                        </h2>
+                        <span class="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-slate-600">@sec.Items.Count</span>
+                    </div>
+
+                    @if (sec.Items.Count == 0)
+                    {
+                        <p class="border-t border-slate-100 px-5 py-8 text-center text-sm text-slate-500">@sec.Empty</p>
+                    }
+                    else
+                    {
+                        <ul class="divide-y divide-slate-100 border-t border-slate-100">
+                            @foreach (var c in sec.Items)
+                            {
+                                <li class="space-y-3 px-5 py-4" data-today-card="@c.Id">
+                                    <div class="flex items-start justify-between gap-3">
+                                        <div class="min-w-0">
+                                            <p class="text-sm font-semibold text-slate-900">
+                                                @c.Borrower
+                                                @if (c.BorrowerCode is not null)
+                                                {
+                                                    <span class="ml-1 font-mono text-xs font-normal text-slate-400">@c.BorrowerCode</span>
+                                                }
+                                            </p>
+                                            <p class="mt-0.5 text-xs text-slate-500">
+                                                <a asp-action="Details" asp-route-id="@c.Id" class="font-mono font-semibold text-royal hover:underline">@c.ReferenceNo</a>
+                                                @(multiLab && Model.LabId is null ? $" · {c.Laboratory}" : "")
+                                            </p>
+                                        </div>
+                                        <div class="shrink-0 text-right text-xs">
+                                            @switch (sec.Key)
+                                            {
+                                                case "approve":
+                                                    <span class="text-slate-500">Asked @Clock(c.RequestedAtUtc)</span>
+                                                    break;
+                                                case "handout":
+                                                    <span class="text-slate-500">Approved @(c.ApprovedAtUtc is DateTime a ? Clock(a) : "")</span>
+                                                    break;
+                                                case "overdue":
+                                                    <span class="rounded-full bg-rose-50 px-2.5 py-1 font-bold text-rose-600">@BorrowTimeline.LateBy(Model.NowUtc - c.DueAtUtc) late</span>
+                                                    break;
+                                                default:
+                                                    <span class="rounded-full bg-amber-50 px-2.5 py-1 font-bold text-amber-700">@ReturnRules.TimeLeft(c.DueAtUtc, Model.NowUtc)</span>
+                                                    break;
+                                            }
+                                        </div>
+                                    </div>
+
+                                    <p class="text-sm text-slate-700">
+                                        @c.ItemsText <span class="text-slate-400">· @c.Units @(c.Units == 1 ? "unit" : "units")</span>
+                                        @if (c.PartlyReturned)
+                                        {
+                                            <span class="ml-1 rounded-full bg-blue-50 px-2 py-0.5 text-[11px] font-semibold text-royal">part already back</span>
+                                        }
+                                    </p>
+                                    @if (sec.Key == "approve")
+                                    {
+                                        <p class="line-clamp-2 rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-600"><span class="font-semibold text-slate-500">Purpose:</span> @c.Purpose</p>
+                                    }
+
+                                    @* ---------- actions ---------- *@
+                                    @if (sec.Key == "approve")
+                                    {
+                                        <div class="flex flex-wrap items-start gap-2">
+                                            <form method="post" asp-action="Approve" asp-route-id="@c.Id" data-submit-once>
+                                                <input type="hidden" name="returnUrl" value="@here" />
+                                                <button type="submit" data-busy-text="Approving…" class="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-2 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-60">
+                                                    @Icons.Render("check-circle", "size-4")<span>Approve</span>
+                                                </button>
+                                            </form>
+                                            <details class="group flex-1">
+                                                <summary class="inline-flex cursor-pointer list-none items-center gap-1.5 rounded-xl border border-rose-200 px-3.5 py-2 text-sm font-semibold text-rose-600 hover:bg-rose-50 [&::-webkit-details-marker]:hidden">Reject…</summary>
+                                                <form method="post" asp-action="Reject" asp-route-id="@c.Id" data-submit-once class="mt-2 space-y-2 rounded-xl border border-rose-200 bg-rose-50 p-3">
+                                                    <input type="hidden" name="returnUrl" value="@here" />
+                                                    <label class="sr-only" for="reject-@c.Id">Reason</label>
+                                                    <textarea id="reject-@c.Id" name="note" rows="2" required maxlength="@BorrowWorkflowRules.NoteMaxLength" class="lt-input resize-none text-sm" placeholder="Reason (the student sees this)"></textarea>
+                                                    <button type="submit" data-busy-text="Rejecting…" class="rounded-lg bg-rose-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-rose-700"><span>Reject request</span></button>
+                                                </form>
+                                            </details>
+                                        </div>
+                                    }
+                                    else if (sec.Key == "handout")
+                                    {
+                                        <form method="post" asp-action="PickUp" asp-route-id="@c.Id" data-submit-once class="flex flex-wrap items-center gap-2">
+                                            <input type="hidden" name="returnUrl" value="@here" />
+                                            @if (c.NeedsCode)
+                                            {
+                                                <label class="sr-only" for="code-@c.Id">Pick-up code</label>
+                                                <input id="code-@c.Id" name="code" required maxlength="7" autocomplete="off" autocapitalize="characters" spellcheck="false"
+                                                       placeholder="Pick-up code" data-pickup-code class="lt-input w-40 py-2 text-center font-mono uppercase tracking-[0.2em]" />
+                                            }
+                                            <button type="submit" data-busy-text="Saving…" class="lt-btn-primary py-2 disabled:opacity-60">
+                                                @Icons.Render("shopping-bag", "size-4")<span>Hand out</span>
+                                            </button>
+                                        </form>
+                                    }
+                                    else
+                                    {
+                                        <div class="flex flex-wrap items-center gap-2">
+                                            <form method="post" asp-action="Return" asp-route-id="@c.Id" data-submit-once>
+                                                <input type="hidden" name="returnUrl" value="@here" />
+                                                <button type="submit" data-busy-text="Saving…" class="lt-btn-primary py-2 disabled:opacity-60">
+                                                    @Icons.Render("undo", "size-4")<span>@(c.PartlyReturned ? "Rest is back, all fine" : "All back, all fine")</span>
+                                                </button>
+                                            </form>
+                                            <a href="@Url.Action("Details", new { id = c.Id })#record-return" class="lt-btn-secondary py-2">Part / damaged / missing…</a>
+                                        </div>
+                                    }
+                                </li>
+                            }
+                        </ul>
+                    }
+                </section>
+            }
+        </div>
+    }
+</div>
+
+@section Scripts {
+    <script src="~/js/inventory.js" asp-append-version="true"></script>
+    <script src="~/js/lab-actions.js" asp-append-version="true"></script>
+}

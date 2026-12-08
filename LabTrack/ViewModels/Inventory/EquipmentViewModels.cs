@@ -65,6 +65,7 @@ public class EquipmentRowViewModel
     public string? OrganizationName { get; set; }
     public int TotalQuantity { get; set; }
     public int AvailableQuantity { get; set; }
+    public int InRepairQuantity { get; set; }
     public EquipmentCondition Condition { get; set; }
     public string? PhotoPath { get; set; }
     public DateTime UpdatedAt { get; set; }
@@ -133,6 +134,7 @@ public class EquipmentFormViewModel
     // ----- Display only (filled by the service, never taken from the posted form) -----
     [BindNever] public string? CurrentPhotoPath { get; set; }
     [BindNever] public int BorrowedQuantity { get; set; }
+    [BindNever] public int InRepairQuantity { get; set; }
     [BindNever] public IReadOnlyList<SelectOption> Categories { get; set; } = [];
     [BindNever] public IReadOnlyList<SelectOption> Laboratories { get; set; } = [];
 
@@ -159,6 +161,9 @@ public class EquipmentDetailsViewModel
     public DateTime CreatedAt { get; set; }
     public DateTime UpdatedAt { get; set; }
 
-    public int BorrowedQuantity => Math.Max(0, TotalQuantity - AvailableQuantity);
+    /// <summary>Units that came back damaged and are set aside until fixed.</summary>
+    public int InRepairQuantity { get; set; }
+
+    public int BorrowedQuantity => Math.Max(0, TotalQuantity - AvailableQuantity - InRepairQuantity);
     public EquipmentAvailability Availability => EquipmentRules.Availability(TotalQuantity, AvailableQuantity, Condition);
 }

@@ -42,9 +42,16 @@ public class BorrowRequest
     public string? DecidedById { get; set; }
     public ApplicationUser? DecidedBy { get; set; }
 
-    /// <summary>Reason given when a request is rejected.</summary>
+    /// <summary>
+    /// Reason given when a request is rejected, or when an approval is cancelled by the lab;
+    /// "Not picked up by 9:00 PM" when an approval expired.
+    /// </summary>
     [MaxLength(300)]
     public string? DecisionNote { get; set; }
+
+    /// <summary>Code the student shows at pick-up (made when the request is approved).</summary>
+    [MaxLength(6)]
+    public string? PickUpCode { get; set; }
 
     public DateTime? ReleasedAt { get; set; }
     public DateTime? ReturnedAt { get; set; }
@@ -58,6 +65,9 @@ public class BorrowRequest
 
     public ICollection<BorrowRequestItem> Items { get; set; } = new List<BorrowRequestItem>();
 
+    /// <summary>Each time the lab recorded items coming back (one for a full return, several for a return in parts).</summary>
+    public ICollection<ReturnRecord> ReturnRecords { get; set; } = new List<ReturnRecord>();
+
     public static string FormatReference(int id) => $"BR-{id:D5}";
 }
 
@@ -70,7 +80,7 @@ public enum BorrowRequestStatus
     Pending,   // waiting for the lab to approve
     Approved,  // approved, not picked up yet
     Rejected,
-    Cancelled, // cancelled by the borrower
+    Cancelled, // cancelled by the borrower or the lab, or the approval expired (see DecisionNote)
     Borrowed,  // items handed over
     Returned
 }

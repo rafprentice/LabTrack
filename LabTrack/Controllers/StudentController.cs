@@ -33,13 +33,24 @@ public class StudentController : Controller
     public async Task<IActionResult> Index(CancellationToken ct)
     {
         var model = await _portal.GetDashboardAsync(UserId, ct);
-        return model is null ? NotFound() : View(model);
+        if (model is null) return NotFound();
+        ViewData["LiveStamp"] = await _workflow.StudentStampAsync(UserId, ct);
+        return View(model);
+    }
+
+    // GET /Student/Live   {"stamp":"..."}: the dashboard and request pages refresh themselves when this changes
+    [HttpGet]
+    public async Task<IActionResult> Live(CancellationToken ct)
+    {
+        Response.Headers.CacheControl = "no-store";
+        return Json(new { stamp = await _workflow.StudentStampAsync(UserId, ct) });
     }
 
     // GET /Student/Requests?tab=Returned&search=multimeter&page=2
     [HttpGet]
     public async Task<IActionResult> Requests([FromQuery] StudentRequestsQuery query, CancellationToken ct)
     {
+        ViewData["LiveStamp"] = await _workflow.StudentStampAsync(UserId, ct);
         return View(await _portal.GetRequestsAsync(UserId, query, ct));
     }
 
@@ -48,7 +59,9 @@ public class StudentController : Controller
     public async Task<IActionResult> Details(int id, CancellationToken ct)
     {
         var model = await _requests.GetDetailsForBorrowerAsync(id, UserId, ct);
-        return model is null ? NotFound() : View(model);
+        if (model is null) return NotFound();
+        ViewData["LiveStamp"] = await _workflow.StudentStampAsync(UserId, ct);
+        return View(model);
     }
 
     // POST /Student/Requests/12/Cancel

@@ -134,6 +134,22 @@ public class EquipmentController : Controller
         return RedirectToAction(nameof(Index));
     }
 
+    // POST /Equipment/Repair/5   count=1, writeOff=false: units set aside for repair are fixed (back on the shelf)
+    //                           count=1, writeOff=true:  they can't be fixed (taken off the total)
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> Repair(int id, int count, bool writeOff, CancellationToken ct)
+    {
+        var result = await _equipment.FinishRepairAsync(id, count, writeOff, Scope, ct);
+        if (result.NotFound) return NotFound();
+        var units = count == 1 ? "1 unit" : $"{count} units";
+        TempData["Flash"] = result.Succeeded
+            ? writeOff ? $"{units} written off." : $"{units} back on the shelf."
+            : result.Errors.Values.First();
+        TempData["FlashType"] = result.Succeeded ? "success" : "warning";
+        return RedirectToAction(nameof(Details), new { id });
+    }
+
     // GET /Equipment/Export?...same filters as Index  -> CSV download
     [HttpGet]
     public async Task<IActionResult> Export([FromQuery] EquipmentQuery query, CancellationToken ct)

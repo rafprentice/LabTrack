@@ -203,11 +203,20 @@ public class BorrowNotifier : IBorrowNotifier
             })
             .ToListAsync(ct);
 
-        var lines = await _db.BorrowRequestItems
-            .Where(i => ids.Contains(i.BorrowRequestId))
-            .OrderBy(i => i.Id)
-            .Select(i => new { i.BorrowRequestId, i.Equipment!.Name, i.Quantity })
-            .ToListAsync(ct);
+        // Borrowed requests: only what is still out (part may already be back)
+        var lines = (await _db.BorrowRequestItems
+                .Where(i => ids.Contains(i.BorrowRequestId))
+                .OrderBy(i => i.Id)
+                .Select(i => new
+                {
+                    i.BorrowRequestId, i.Equipment!.Name, i.Quantity,
+                    Out = i.Quantity - i.ReturnedQuantity - i.DamagedQuantity - i.MissingQuantity,
+                    Status = i.BorrowRequest!.Status
+                })
+                .ToListAsync(ct))
+            .Select(i => new { i.BorrowRequestId, i.Name, Quantity = i.Status == BorrowRequestStatus.Borrowed ? i.Out : i.Quantity })
+            .Where(i => i.Quantity > 0)
+            .ToList();
 
         return heads.ToDictionary(h => h.Id, h =>
         {

@@ -4,6 +4,7 @@ using LabTrack.Helpers;
 using LabTrack.Models;
 using LabTrack.Services.Accounts;
 using LabTrack.Services.Notifications;
+using LabTrack.ViewModels.Borrowing;
 using LabTrack.ViewModels.Students;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
@@ -41,11 +42,26 @@ public interface IBorrowingWorkflow
     Task<WorkflowResult> ApproveAsync(int id, UserScope scope, CancellationToken ct = default);
     Task<WorkflowResult> RejectAsync(int id, string? note, UserScope scope, CancellationToken ct = default);
     Task<WorkflowResult> CancelApprovalAsync(int id, string? reason, UserScope scope, CancellationToken ct = default);
-    Task<WorkflowResult> PickUpAsync(int id, UserScope scope, CancellationToken ct = default);
+    /// <summary>Hand the items over. The student's pick-up code must match (requests approved before codes existed need none).</summary>
+    Task<WorkflowResult> PickUpAsync(int id, string? code, UserScope scope, CancellationToken ct = default);
+
+    /// <summary>Everything is back and fine (the one-click return).</summary>
     Task<WorkflowResult> ReturnAsync(int id, UserScope scope, CancellationToken ct = default);
+
+    /// <summary>Record what came back: per item, how many fine, damaged or missing. Can be done in parts.</summary>
+    Task<WorkflowResult> RecordReturnAsync(int id, ReturnForm form, UserScope scope, CancellationToken ct = default);
 
     /// <summary>Dashboard: approved requests the student can collect today.</summary>
     Task<IReadOnlyList<PickUpCard>> ReadyToPickUpAsync(string studentId, CancellationToken ct = default);
+
+    /// <summary>The lab's Today page: to approve, to hand out, out now, overdue (labs this user handles).</summary>
+    Task<LabTodayViewModel> GetTodayAsync(UserScope scope, int? labId, CancellationToken ct = default);
+
+    /// <summary>Changes whenever something the student sees changes (live refresh).</summary>
+    Task<string> StudentStampAsync(string studentId, CancellationToken ct = default);
+
+    /// <summary>Changes whenever something on the lab's Today page changes (live refresh).</summary>
+    Task<string> LabStampAsync(UserScope scope, int? labId, CancellationToken ct = default);
 }
 
 public class BorrowingWorkflow : IBorrowingWorkflow
@@ -428,11 +444,13 @@ public class BorrowingWorkflow : IBorrowingWorkflow
         request.DecidedAt = nowUtc;
         request.DecidedById = scope.UserId;
         request.UpdatedAt = nowUtc;
+        request.PickUpCode = ReturnCheckRules.NewPickUpCode();
 
         var (labName, location, _) = await LabAsync(request.LaboratoryId, ct);
         var items = ReturnRules.DescribeItems(lines.Select(l => (l.Equipment.Name, l.Quantity)).ToList());
         Tell(request, NotificationType.RequestUpdate, "Request approved",
-            $"{request.ReferenceNo}: pick up {items} at {labName}{(location is null ? "" : $" ({location})")} today and return everything by {ReturnLabel}.");
+            $"{request.ReferenceNo}: pick up {items} at {labName}{(location is null ? "" : $" ({location})")} today. " +
+            $"Show pick-up code {ReturnCheckRules.FormatCode(request.PickUpCode)} and return everything by {ReturnLabel}.");
         await _db.SaveChangesAsync(ct);
 
         var borrower = await NameAsync(request.BorrowerId, ct);
@@ -505,7 +523,7 @@ public class BorrowingWorkflow : IBorrowingWorkflow
         return WorkflowResult.Done($"Cancelled {request.ReferenceNo}. {borrower} was told why, and the items are free again.", id);
     }
 
-    public async Task<WorkflowResult> PickUpAsync(int id, UserScope scope, CancellationToken ct = default)
+    public async Task<WorkflowResult> PickUpAsync(int id, string? code, UserScope scope, CancellationToken ct = default)
     {
         var (request, error, notFound) = await ManagedAsync(id, scope, ct);
         if (notFound) return WorkflowResult.Missing();
@@ -516,6 +534,11 @@ public class BorrowingWorkflow : IBorrowingWorkflow
             return WorkflowResult.Fail(request.Status != BorrowRequestStatus.Approved
                 ? "Only an approved request can be picked up."
                 : $"The pick-up time for this request has passed (it was for {request.BorrowDate.ToString("MMM dd", CultureInfo.InvariantCulture)}, until {ReturnLabel}).");
+        if (!ReturnCheckRules.CodeMatches(request.PickUpCode, code))
+            return new(false, string.IsNullOrWhiteSpace(code)
+                    ? "Enter the student's pick-up code first."
+                    : "That pick-up code doesn't match. Ask the student to open the request in LabTrack and read the code again.",
+                Errors: [new("code", "Wrong pick-up code.")]);
 
         var lines = await LinesAsync(id, ct);
         foreach (var (e, qty) in lines)
@@ -538,33 +561,96 @@ public class BorrowingWorkflow : IBorrowingWorkflow
         return WorkflowResult.Done($"{request.ReferenceNo} picked up. It is due back by {ReturnLabel}.", id);
     }
 
-    public async Task<WorkflowResult> ReturnAsync(int id, UserScope scope, CancellationToken ct = default)
+    public Task<WorkflowResult> ReturnAsync(int id, UserScope scope, CancellationToken ct = default) =>
+        RecordReturnAsync(id, new ReturnForm { AllBack = true }, scope, ct);
+
+    public async Task<WorkflowResult> RecordReturnAsync(int id, ReturnForm form, UserScope scope, CancellationToken ct = default)
     {
         var (request, error, notFound) = await ManagedAsync(id, scope, ct);
         if (notFound) return WorkflowResult.Missing();
         if (request is null) return WorkflowResult.Fail(error!);
         if (!BorrowWorkflowRules.CanReturn(request.Status)) return WorkflowResult.Fail("Only borrowed items can be returned.");
 
-        var nowUtc = NowUtc;
-        var lines = await LinesAsync(id, ct);
-        foreach (var (e, qty) in lines)
+        // What is still out, and what the lab says came back now
+        var rows = await _db.BorrowRequestItems.Where(i => i.BorrowRequestId == id).OrderBy(i => i.Id).ToListAsync(ct);
+        var equipmentIds = rows.Select(i => i.EquipmentId).ToList();
+        var equipment = await _db.Equipment.Where(e => equipmentIds.Contains(e.Id)).ToListAsync(ct);
+        var lines = rows.Select(i =>
         {
-            e.AvailableQuantity = Math.Min(e.TotalQuantity, e.AvailableQuantity + qty);
+            var name = equipment.First(e => e.Id == i.EquipmentId).Name;
+            var outstanding = ReturnCheckRules.Outstanding(i.Quantity, i.ReturnedQuantity, i.DamagedQuantity, i.MissingQuantity);
+            return form.AllBack
+                ? new ReturnLine(i.Id, name, outstanding, outstanding, 0, 0)
+                : new ReturnLine(i.Id, name, outstanding, form.GoodOf(i.Id), form.DamagedOf(i.Id), form.MissingOf(i.Id));
+        }).ToList();
+
+        var errors = ReturnCheckRules.Validate(lines, form.Note);
+        if (errors.Count > 0) return new(false, errors[0].Message, Errors: errors);
+
+        // Stock: fine units back on the shelf, damaged ones set aside, missing ones off the total
+        var nowUtc = NowUtc;
+        foreach (var line in lines.Where(l => l.Total > 0))
+        {
+            var row = rows.First(i => i.Id == line.ItemId);
+            row.ReturnedQuantity += line.Good;
+            row.DamagedQuantity += line.Damaged;
+            row.MissingQuantity += line.Missing;
+
+            var e = equipment.First(x => x.Id == row.EquipmentId);
+            e.TotalQuantity = Math.Max(0, e.TotalQuantity - line.Missing);
+            e.InRepairQuantity += line.Damaged;
+            e.AvailableQuantity = Math.Min(Math.Max(0, e.TotalQuantity - e.InRepairQuantity), e.AvailableQuantity + line.Good);
             e.UpdatedAt = nowUtc;
         }
-        request.Status = BorrowRequestStatus.Returned;
-        request.ReturnedAt = nowUtc;
+
+        var complete = ReturnCheckRules.Completes(lines);
+        var note = AccountRules.Tidy(form.Note);
+        var summary = ReturnCheckRules.Describe(lines);
+        _db.ReturnRecords.Add(new ReturnRecord
+        {
+            BorrowRequestId = id,
+            RecordedAt = nowUtc,
+            RecordedById = scope.UserId,
+            GoodUnits = lines.Sum(l => l.Good),
+            DamagedUnits = lines.Sum(l => l.Damaged),
+            MissingUnits = lines.Sum(l => l.Missing),
+            Summary = AlertText.Fit(summary, 500),
+            Note = string.IsNullOrEmpty(note) ? null : note
+        });
         request.UpdatedAt = nowUtc;
 
-        var late = nowUtc > request.DueAtUtc;
         var (labName, _, _) = await LabAsync(request.LaboratoryId, ct);
-        var items = ReturnRules.DescribeItems(lines.Select(l => (l.Equipment.Name, l.Quantity)).ToList());
-        Tell(request, NotificationType.RequestUpdate, "Items returned",
-            $"{labName} recorded the return of {items} ({request.ReferenceNo}){(late ? $", {BorrowTimeline.LateBy(nowUtc - request.DueAtUtc)} late" : ", on time")}. Thank you!");
+        var late = nowUtc > request.DueAtUtc;
+        var lateText = late ? $"{BorrowTimeline.LateBy(nowUtc - request.DueAtUtc)} late" : "on time";
+        var problems = lines.Any(l => l.Damaged > 0 || l.Missing > 0);
+        string message;
+        if (complete)
+        {
+            request.Status = BorrowRequestStatus.Returned;
+            request.ReturnedAt = nowUtc;
+            Tell(request, NotificationType.RequestUpdate, problems ? "Return recorded, with a problem" : "Items returned",
+                problems
+                    ? $"{labName} recorded {request.ReferenceNo}: {summary}. Note: {note}"
+                    : $"{labName} recorded the return of {ReturnRules.DescribeItems(lines.Where(l => l.Good > 0).Select(l => (l.Name, l.Good)).ToList())} ({request.ReferenceNo}), {lateText}. Thank you!");
+            message = $"{request.ReferenceNo} returned, {lateText}.{(problems ? " Damaged units are set aside for repair; missing ones were taken off the total." : "")}";
+        }
+        else
+        {
+            var stillOut = ReturnCheckRules.StillOut(lines);
+            Tell(request, NotificationType.RequestUpdate, "Part of your items returned",
+                $"{labName} recorded {request.ReferenceNo}: {summary}.{(problems ? $" Note: {note}" : "")} Still out: {stillOut}. " +
+                (late ? "Please return it now." : $"Please return it by {ReturnLabel}."));
+            message = $"Recorded. Still out: {stillOut}.";
+        }
         await _db.SaveChangesAsync(ct);
-        return WorkflowResult.Done(late
-            ? $"{request.ReferenceNo} returned, {BorrowTimeline.LateBy(nowUtc - request.DueAtUtc)} late."
-            : $"{request.ReferenceNo} returned on time.", id);
+
+        if (problems)
+        {
+            var borrower = await NameAsync(request.BorrowerId, ct);
+            await _alerts.NotifyAsync(NotificationType.EquipmentChange, $"{request.ReferenceNo}: items came back damaged or missing",
+                who => $"{who} recorded {summary} from {borrower} at {labName}. Note: {note}", $"/BorrowRequests/Details/{id}", ct);
+        }
+        return WorkflowResult.Done(message, id);
     }
 
     // ======================================================================== dashboard
@@ -580,14 +666,111 @@ public class BorrowingWorkflow : IBorrowingWorkflow
             {
                 r.Id, Lab = r.Laboratory!.Name, r.Laboratory.Location,
                 Org = r.Laboratory.Organization == null ? null : r.Laboratory.Organization.DisplayName,
-                r.DecidedAt, r.UpdatedAt, r.DueAtUtc,
+                r.DecidedAt, r.UpdatedAt, r.DueAtUtc, r.PickUpCode,
                 Items = r.Items.OrderBy(i => i.Id).Select(i => new { i.Equipment!.Name, i.Quantity }).ToList()
             })
             .ToListAsync(ct);
         return rows.Select(r => new PickUpCard(r.Id, r.Lab, r.Location, r.Org ?? "the Admin",
-                r.Items.Select(i => (i.Name, i.Quantity)).ToList(), LocalTime.FromUtc(r.DecidedAt ?? r.UpdatedAt), r.DueAtUtc))
+                r.Items.Select(i => (i.Name, i.Quantity)).ToList(), LocalTime.FromUtc(r.DecidedAt ?? r.UpdatedAt), r.DueAtUtc, r.PickUpCode))
             .ToList();
     }
+
+    // ======================================================================== lab: Today, live refresh
+
+    private IQueryable<Laboratory> ManagedLabs(UserScope scope) =>
+        scope.IsAdmin
+            ? _db.Laboratories.Where(l => l.OrganizationId == null)
+            : _db.Laboratories.Where(l => l.OrganizationId == scope.UserId);
+
+    /// <summary>Requests of the labs this user handles (one lab when chosen).</summary>
+    private async Task<(List<LabOption> Labs, IQueryable<BorrowRequest> Requests, int? LabId)> ManagedRequestsAsync(
+        UserScope scope, int? labId, CancellationToken ct)
+    {
+        var labs = (await ManagedLabs(scope).OrderBy(l => l.Name).Select(l => new { l.Id, l.Name }).ToListAsync(ct))
+            .Select(l => new LabOption(l.Id, l.Name)).ToList();
+        var chosen = labId is int id && labs.Any(l => l.Id == id) ? labId : null;
+        var ids = chosen is int one ? [one] : labs.Select(l => l.Id).ToList();
+        return (labs, _db.BorrowRequests.Where(r => ids.Contains(r.LaboratoryId)), chosen);
+    }
+
+    public async Task<LabTodayViewModel> GetTodayAsync(UserScope scope, int? labId, CancellationToken ct = default)
+    {
+        var nowUtc = NowUtc;
+        var today = Today;
+        var todayStartUtc = LocalTime.ToUtc(today.ToDateTime(TimeOnly.MinValue));
+        var (labs, requests, chosen) = await ManagedRequestsAsync(scope, labId, ct);
+
+        var pending = BorrowRequestStatus.Pending;
+        var approved = BorrowRequestStatus.Approved;
+        var borrowed = BorrowRequestStatus.Borrowed;
+        var rows = await requests
+            .Where(r => (r.Status == pending && r.BorrowDate == today && r.DueAtUtc > nowUtc)
+                     || (r.Status == approved && r.BorrowDate == today && r.DueAtUtc > nowUtc)
+                     || r.Status == borrowed)
+            .OrderBy(r => r.DueAtUtc).ThenBy(r => r.RequestedAt)
+            .Select(r => new
+            {
+                r.Id, r.Status, r.Purpose, r.RequestedAt, r.DecidedAt, r.DueAtUtc, r.PickUpCode,
+                Borrower = (r.Borrower!.DisplayName != "" ? r.Borrower.DisplayName : r.Borrower.Email) ?? "",
+                Code = r.BorrowerType == BorrowerType.Student ? r.Borrower.StudentId : r.Borrower.CharterCode,
+                Lab = r.Laboratory!.Name,
+                Items = r.Items.OrderBy(i => i.Id)
+                    .Select(i => new { i.Equipment!.Name, i.Quantity, i.ReturnedQuantity, i.DamagedQuantity, i.MissingQuantity }).ToList()
+            })
+            .ToListAsync(ct);
+
+        var cards = rows.Select(r =>
+        {
+            var lines = r.Status == borrowed
+                ? r.Items.Select(i => (i.Name, Quantity: ReturnCheckRules.Outstanding(i.Quantity, i.ReturnedQuantity, i.DamagedQuantity, i.MissingQuantity)))
+                         .Where(i => i.Quantity > 0).ToList()
+                : r.Items.Select(i => (i.Name, i.Quantity)).ToList();
+            var partly = r.Status == borrowed && r.Items.Any(i => i.ReturnedQuantity + i.DamagedQuantity + i.MissingQuantity > 0);
+            return (r.Status, Card: new TodayCard(r.Id, r.Borrower, r.Code, r.Lab, ReturnRules.DescribeItems(lines), lines.Sum(l => l.Quantity),
+                r.Purpose, r.RequestedAt, r.DecidedAt, r.DueAtUtc, !string.IsNullOrEmpty(r.PickUpCode), partly));
+        }).ToList();
+
+        return new LabTodayViewModel
+        {
+            Labs = labs,
+            LabId = chosen,
+            ToApprove = cards.Where(c => c.Status == pending).Select(c => c.Card).OrderBy(c => c.RequestedAtUtc).ToList(),
+            ToHandOut = cards.Where(c => c.Status == approved).Select(c => c.Card).OrderBy(c => c.ApprovedAtUtc).ToList(),
+            OutNow = cards.Where(c => c.Status == borrowed && c.Card.DueAtUtc >= nowUtc).Select(c => c.Card).ToList(),
+            Overdue = cards.Where(c => c.Status == borrowed && c.Card.DueAtUtc < nowUtc).Select(c => c.Card).ToList(),
+            ReturnedToday = await requests.CountAsync(r => r.Status == BorrowRequestStatus.Returned && r.ReturnedAt >= todayStartUtc, ct),
+            NowUtc = nowUtc,
+            NowLocal = LocalTime.FromUtc(nowUtc),
+            ReturnTimeLabel = ReturnLabel,
+            RequestsOpen = BorrowWorkflowRules.IsOpen(LocalTime.FromUtc(nowUtc), _options.ReturnTimeOfDay),
+            LiveStamp = await LabStampAsync(scope, chosen, ct)
+        };
+    }
+
+    public async Task<string> StudentStampAsync(string studentId, CancellationToken ct = default)
+    {
+        var mine = _db.BorrowRequests.Where(r => r.BorrowerId == studentId);
+        var lastChange = await mine.OrderByDescending(r => r.UpdatedAt).Select(r => (DateTime?)r.UpdatedAt).FirstOrDefaultAsync(ct);
+        var count = await mine.CountAsync(ct);
+        var nowUtc = NowUtc;
+        var overdue = await mine.CountAsync(r => r.Status == BorrowRequestStatus.Borrowed && r.DueAtUtc < nowUtc, ct);
+        var lastNote = await _db.Notifications.Where(n => n.UserId == studentId)
+            .OrderByDescending(n => n.Id).Select(n => n.Id).FirstOrDefaultAsync(ct);
+        return Stamp(lastChange, count, overdue, lastNote);
+    }
+
+    public async Task<string> LabStampAsync(UserScope scope, int? labId, CancellationToken ct = default)
+    {
+        var (_, requests, _) = await ManagedRequestsAsync(scope, labId, ct);
+        var lastChange = await requests.OrderByDescending(r => r.UpdatedAt).Select(r => (DateTime?)r.UpdatedAt).FirstOrDefaultAsync(ct);
+        var count = await requests.CountAsync(ct);
+        var nowUtc = NowUtc;
+        var overdue = await requests.CountAsync(r => r.Status == BorrowRequestStatus.Borrowed && r.DueAtUtc < nowUtc, ct);
+        return Stamp(lastChange, count, overdue, 0);
+    }
+
+    private static string Stamp(DateTime? lastChange, int count, int overdue, int lastNote) =>
+        string.Create(CultureInfo.InvariantCulture, $"{lastChange?.Ticks ?? 0:x}-{count}-{overdue}-{lastNote}");
 
     // ======================================================================== helpers
 

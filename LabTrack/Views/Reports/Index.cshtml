@@ -29,6 +29,7 @@
         BorrowStatus.Approved => "Approved, not picked up",
         BorrowStatus.Borrowed => "Borrowed (still out)",
         BorrowStatus.Overdue => "Overdue (still out)",
+        BorrowStatus.Expired => "Expired (not picked up)",
         _ => s.ToString()
     };
     var terms = new[] { AcademicTerm.WholeYear, AcademicTerm.First, AcademicTerm.Second, AcademicTerm.Summer };

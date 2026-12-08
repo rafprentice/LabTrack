@@ -17,4 +17,18 @@ public class BorrowRequestItem
 
     /// <summary>Number of units requested (at least 1).</summary>
     public int Quantity { get; set; }
+
+    // ----- What came back (recorded by the lab; a return can be done in parts) -----
+
+    /// <summary>Units returned in good order (back on the shelf).</summary>
+    public int ReturnedQuantity { get; set; }
+
+    /// <summary>Units returned damaged (set aside for repair).</summary>
+    public int DamagedQuantity { get; set; }
+
+    /// <summary>Units that didn't come back (taken off the equipment's total).</summary>
+    public int MissingQuantity { get; set; }
+
+    /// <summary>Units still with the borrower.</summary>
+    public int OutstandingQuantity => Math.Max(0, Quantity - ReturnedQuantity - DamagedQuantity - MissingQuantity);
 }

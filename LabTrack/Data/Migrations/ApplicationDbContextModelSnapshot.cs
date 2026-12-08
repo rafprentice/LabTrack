@@ -172,6 +172,10 @@ namespace LabTrack.Data.Migrations
                     b.Property<DateTime?>("OverdueNoticeSentAt")
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("PickUpCode")
+                        .HasMaxLength(6)
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("Purpose")
                         .IsRequired()
                         .HasMaxLength(300)
@@ -221,10 +225,19 @@ namespace LabTrack.Data.Migrations
                     b.Property<int>("BorrowRequestId")
                         .HasColumnType("INTEGER");
 
+                    b.Property<int>("DamagedQuantity")
+                        .HasColumnType("INTEGER");
+
                     b.Property<int>("EquipmentId")
                         .HasColumnType("INTEGER");
 
+                    b.Property<int>("MissingQuantity")
+                        .HasColumnType("INTEGER");
+
                     b.Property<int>("Quantity")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("ReturnedQuantity")
                         .HasColumnType("INTEGER");
 
                     b.HasKey("Id");
@@ -237,6 +250,8 @@ namespace LabTrack.Data.Migrations
                     b.ToTable("BorrowRequestItems", t =>
                         {
                             t.HasCheckConstraint("CK_BorrowRequestItem_Quantity", "\"Quantity\" >= 1");
+
+                            t.HasCheckConstraint("CK_BorrowRequestItem_Returns", "\"ReturnedQuantity\" >= 0 AND \"DamagedQuantity\" >= 0 AND \"MissingQuantity\" >= 0 AND \"ReturnedQuantity\" + \"DamagedQuantity\" + \"MissingQuantity\" <= \"Quantity\"");
                         });
                 });
 
@@ -267,6 +282,9 @@ namespace LabTrack.Data.Migrations
                     b.Property<string>("Description")
                         .HasMaxLength(500)
                         .HasColumnType("TEXT");
+
+                    b.Property<int>("InRepairQuantity")
+                        .HasColumnType("INTEGER");
 
                     b.Property<int>("LaboratoryId")
                         .HasColumnType("INTEGER");
@@ -303,7 +321,7 @@ namespace LabTrack.Data.Migrations
 
                     b.ToTable("Equipment", t =>
                         {
-                            t.HasCheckConstraint("CK_Equipment_Quantities", "\"TotalQuantity\" >= 1 AND \"AvailableQuantity\" >= 0 AND \"AvailableQuantity\" <= \"TotalQuantity\"");
+                            t.HasCheckConstraint("CK_Equipment_Quantities", "\"TotalQuantity\" >= 0 AND \"AvailableQuantity\" >= 0 AND \"InRepairQuantity\" >= 0 AND \"AvailableQuantity\" + \"InRepairQuantity\" <= \"TotalQuantity\"");
                         });
                 });
 
@@ -516,6 +534,48 @@ namespace LabTrack.Data.Migrations
                     b.HasIndex("GeneratedById");
 
                     b.ToTable("ReportRuns");
+                });
+
+            modelBuilder.Entity("LabTrack.Models.ReturnRecord", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("BorrowRequestId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("DamagedUnits")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("GoodUnits")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("MissingUnits")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(300)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("RecordedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("RecordedById")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Summary")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("BorrowRequestId");
+
+                    b.HasIndex("RecordedById");
+
+                    b.ToTable("ReturnRecords");
                 });
 
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityRole", b =>
@@ -759,6 +819,24 @@ namespace LabTrack.Data.Migrations
                     b.Navigation("GeneratedBy");
                 });
 
+            modelBuilder.Entity("LabTrack.Models.ReturnRecord", b =>
+                {
+                    b.HasOne("LabTrack.Models.BorrowRequest", "BorrowRequest")
+                        .WithMany("ReturnRecords")
+                        .HasForeignKey("BorrowRequestId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("LabTrack.Models.ApplicationUser", "RecordedBy")
+                        .WithMany()
+                        .HasForeignKey("RecordedById")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.Navigation("BorrowRequest");
+
+                    b.Navigation("RecordedBy");
+                });
+
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityRoleClaim<string>", b =>
                 {
                     b.HasOne("Microsoft.AspNetCore.Identity.IdentityRole", null)
@@ -818,6 +896,8 @@ namespace LabTrack.Data.Migrations
             modelBuilder.Entity("LabTrack.Models.BorrowRequest", b =>
                 {
                     b.Navigation("Items");
+
+                    b.Navigation("ReturnRecords");
                 });
 
             modelBuilder.Entity("LabTrack.Models.EquipmentCategory", b =>

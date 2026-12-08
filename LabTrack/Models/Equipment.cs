@@ -34,6 +34,12 @@ public class Equipment
     /// </summary>
     public int AvailableQuantity { get; set; }
 
+    /// <summary>
+    /// Units that came back damaged and are set aside until the lab fixes them (not lent, still owned).
+    /// TotalQuantity = AvailableQuantity + InRepairQuantity + units out with borrowers.
+    /// </summary>
+    public int InRepairQuantity { get; set; }
+
     public EquipmentCondition Condition { get; set; } = EquipmentCondition.Good;
 
     /// <summary>Where it is kept, e.g. "Cabinet B, Shelf 2".</summary>
@@ -51,7 +57,7 @@ public class Equipment
     public DateTime UpdatedAt { get; set; }
 
     /// <summary>Units currently out with borrowers.</summary>
-    public int BorrowedQuantity => TotalQuantity - AvailableQuantity;
+    public int BorrowedQuantity => TotalQuantity - AvailableQuantity - InRepairQuantity;
 }
 
 public enum EquipmentCondition

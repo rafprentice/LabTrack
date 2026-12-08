@@ -73,7 +73,15 @@
                         <label asp-for="TotalQuantity" class="lt-label"></label>
                         <input asp-for="TotalQuantity" type="number" step="1" inputmode="numeric" class="lt-input" placeholder="e.g. 10" />
                         <span asp-validation-for="TotalQuantity"></span>
-                        @if (Model.IsEdit && Model.BorrowedQuantity > 0)
+                        @if (Model.IsEdit && Model.InRepairQuantity > 0)
+                        {
+                            <p class="lt-hint">
+                                <span class="font-semibold text-slate-700">@Model.BorrowedQuantity</span> borrowed and
+                                <span class="font-semibold text-slate-700">@Model.InRepairQuantity</span> set aside for repair,
+                                so the quantity can't go below @(Model.BorrowedQuantity + Model.InRepairQuantity).
+                            </p>
+                        }
+                        else if (Model.IsEdit && Model.BorrowedQuantity > 0)
                         {
                             <p class="lt-hint">
                                 <span class="font-semibold text-slate-700">@Model.BorrowedQuantity</span>

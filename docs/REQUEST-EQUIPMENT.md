@@ -50,9 +50,9 @@ On a request's page (`/BorrowRequests/Details/12`) the **Next step** card shows 
 |---|---|---|
 | Pending (today, before 9:00 PM) | **Approve request** | Checks stock again (other approvals for today count). The units are held for the student. The student gets "Request approved". |
 | Pending | **Reject…** | A reason is required (up to 300 characters). The student sees it on the request and gets "Request not approved". |
-| Approved (today, before 9:00 PM) | **Mark as picked up** | Stock goes down. The student gets "Return by 9:00 PM today". |
+| Approved (today, before 9:00 PM) | **Mark as picked up** | The student's **pick-up code** is required. Stock goes down. The student gets "Return by 9:00 PM today". |
 | Approved | **Cancel approval…** | A reason is required (e.g. the item broke). The units are free again. The student gets "Request cancelled by the lab" with the reason. |
-| Borrowed or overdue | **Mark as returned** | Stock goes back up. Recorded as on time or late. The student gets "Items returned". |
+| Borrowed or overdue | **All back, nothing wrong** or **Record the return** | Everything back, or part of it and/or damaged / missing units (see [RETURN-CHECKS.md](RETURN-CHECKS.md)). Recorded as on time or late. The student gets "Items returned" or what came back. |
 
 ### Approvals nobody picks up
 

@@ -59,12 +59,18 @@ public class StudentPortalService : IStudentPortalService
             {
                 r.Id, Lab = r.Laboratory!.Name, r.Laboratory.Location, r.Status, r.BorrowDate, r.DueAtUtc, r.RequestedAt,
                 r.ReleasedAt, r.ReturnedAt, r.Purpose, r.DecisionNote,
-                Items = r.Items.OrderBy(i => i.Id).Select(i => new { i.Equipment!.Name, i.Quantity }).ToList()
+                Items = r.Items.OrderBy(i => i.Id)
+                    .Select(i => new { i.Equipment!.Name, i.Quantity, i.ReturnedQuantity, i.DamagedQuantity, i.MissingQuantity }).ToList()
             })
             .ToListAsync(ct);
 
+        // Out now: only what the student still has (part of a request may already be back)
         return raw.Select(r => new Fact(r.Id, r.Lab, r.Location, r.Status, r.BorrowDate, r.DueAtUtc, r.RequestedAt, r.ReleasedAt,
-                r.ReturnedAt, r.Purpose, r.DecisionNote, r.Items.Select(i => (i.Name, i.Quantity)).ToList()))
+                r.ReturnedAt, r.Purpose, r.DecisionNote,
+                r.Status == BorrowRequestStatus.Borrowed
+                    ? r.Items.Select(i => (i.Name, Quantity: ReturnCheckRules.Outstanding(i.Quantity, i.ReturnedQuantity, i.DamagedQuantity, i.MissingQuantity)))
+                             .Where(i => i.Quantity > 0).ToList()
+                    : r.Items.Select(i => (i.Name, i.Quantity)).ToList()))
             .ToList();
     }
 

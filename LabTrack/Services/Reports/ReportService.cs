@@ -59,8 +59,11 @@ public class ReportService : IReportService
     private sealed record RequestFact(
         int Id, int LabId, string Lab, string BorrowerId, string Borrower, BorrowerType Type, string? Code, string? Email, string? Phone,
         DateOnly BorrowDate, BorrowRequestStatus Status, DateTime DueAtUtc, DateTime? ReleasedAt, DateTime? ReturnedAt, string Purpose,
-        IReadOnlyList<LineFact> Items)
+        IReadOnlyList<LineFact> Items, string? DecisionNote = null)
     {
+        /// <summary>Approved but nobody picked it up by the return time (saved as Cancelled with a note).</summary>
+        public bool Expired => Status == BorrowRequestStatus.Cancelled && BorrowWorkflowRules.WhoCancelled(DecisionNote) == CancelledBy.Expired;
+
         public bool PickedUp => Status is BorrowRequestStatus.Borrowed or BorrowRequestStatus.Returned;
         public int Units => Items.Sum(i => i.Quantity);
         public bool ReturnedLate => Status == BorrowRequestStatus.Returned && ReturnedAt > DueAtUtc;
@@ -95,6 +98,7 @@ public class ReportService : IReportService
                 r.ReleasedAt,
                 r.ReturnedAt,
                 r.Purpose,
+                r.DecisionNote,
                 Items = r.Items.OrderBy(i => i.Id).Select(i => new
                 {
                     i.EquipmentId,
@@ -108,9 +112,13 @@ public class ReportService : IReportService
 
         return raw.Select(r => new RequestFact(r.Id, r.LaboratoryId, r.Lab, r.BorrowerId, r.Borrower, r.BorrowerType, r.Code, r.Email, r.PhoneNumber,
                 r.BorrowDate, r.Status, r.DueAtUtc, r.ReleasedAt, r.ReturnedAt, r.Purpose,
-                r.Items.Select(i => new LineFact(i.EquipmentId, i.Name, i.Lab, i.Category, i.Quantity)).ToList()))
+                r.Items.Select(i => new LineFact(i.EquipmentId, i.Name, i.Lab, i.Category, i.Quantity)).ToList(), r.DecisionNote))
             .ToList();
     }
+
+    /// <summary>Status shown in reports: like everywhere else, plus "Expired" for approvals nobody picked up.</summary>
+    private static BorrowStatus ReportStatus(RequestFact f, DateTime nowUtc) =>
+        f.Expired ? BorrowStatus.Expired : BorrowRules.DisplayStatus(f.Status, f.DueAtUtc, nowUtc);
 
     private sealed record EquipmentStat(int EquipmentId, string Name, string Laboratory, string Category, int Units, int Times, int Borrowers, DateOnly LastBorrowed);
 
@@ -181,9 +189,9 @@ public class ReportService : IReportService
                 pastDates.Count(d => d.Year == m.Year - 1 && d.Month == m.Month)))
             .ToList();
 
-        var statusOrder = new[] { BorrowStatus.Pending, BorrowStatus.Approved, BorrowStatus.Borrowed, BorrowStatus.Overdue, BorrowStatus.Returned, BorrowStatus.Rejected, BorrowStatus.Cancelled };
+        var statusOrder = new[] { BorrowStatus.Pending, BorrowStatus.Approved, BorrowStatus.Borrowed, BorrowStatus.Overdue, BorrowStatus.Returned, BorrowStatus.Rejected, BorrowStatus.Cancelled, BorrowStatus.Expired };
         var statuses = statusOrder
-            .Select(s => new StatusCount(s, facts.Count(x => BorrowRules.DisplayStatus(x.Status, x.DueAtUtc, nowUtc) == s)))
+            .Select(s => new StatusCount(s, facts.Count(x => ReportStatus(x, nowUtc) == s)))
             .ToList();
 
         var stats = EquipmentStats(facts);
@@ -418,7 +426,7 @@ public class ReportService : IReportService
         };
         foreach (var f in facts)
             s.Rows.Add([BorrowRequest.FormatReference(f.Id), Date(f.BorrowDate), f.Borrower, f.Type.ToString(), f.Code ?? "", f.Lab,
-                Items(f), N(f.Units), BorrowRules.DisplayStatus(f.Status, f.DueAtUtc, nowUtc).ToString(), When(f.ReleasedAt), When(f.ReturnedAt),
+                Items(f), N(f.Units), ReportStatus(f, nowUtc).ToString(), When(f.ReleasedAt), When(f.ReturnedAt),
                 Result(f, nowUtc), f.Purpose]);
         return s;
     }
@@ -463,7 +471,7 @@ public class ReportService : IReportService
             .Select(e => new
             {
                 e.Id, e.Name, Category = e.Category!.Name, e.Brand, e.Model, Lab = e.Laboratory!.Name,
-                e.Condition, e.TotalQuantity, e.AvailableQuantity
+                e.Condition, e.TotalQuantity, e.AvailableQuantity, e.InRepairQuantity
             })
             .ToListAsync(ct);
         var stats = EquipmentStats(facts).ToDictionary(x => x.EquipmentId);
@@ -478,7 +486,9 @@ public class ReportService : IReportService
         {
             var st = stats.GetValueOrDefault(e.Id);
             s.Rows.Add([e.Name, e.Category, string.Join(" ", new[] { e.Brand, e.Model }.Where(x => !string.IsNullOrWhiteSpace(x))), e.Lab,
-                EquipmentRules.Label(e.Condition), N(e.TotalQuantity), N(e.AvailableQuantity), N(Math.Max(0, e.TotalQuantity - e.AvailableQuantity)),
+                // Units that came back damaged and are set aside show with the condition, e.g. "Good · 1 in repair"
+                EquipmentRules.Label(e.Condition) + (e.InRepairQuantity > 0 ? $" · {e.InRepairQuantity} in repair" : ""),
+                N(e.TotalQuantity), N(e.AvailableQuantity), N(Math.Max(0, e.TotalQuantity - e.AvailableQuantity - e.InRepairQuantity)),
                 N(st?.Times ?? 0), N(st?.Units ?? 0), st is null ? "" : Date(st.LastBorrowed)]);
         }
         return s;
@@ -499,9 +509,9 @@ public class ReportService : IReportService
         var s = new ReportSection
         {
             Title = "Laboratory usage",
-            Columns = ["Laboratory", "Code", "Managed By", "Equipment Items", "Total Units", "Requests", "Picked Up", "Rejected", "Cancelled",
+            Columns = ["Laboratory", "Code", "Managed By", "Equipment Items", "Total Units", "Requests", "Picked Up", "Rejected", "Cancelled", "Expired",
                        "Units Lent", "Returned On Time", "Returned Late", "On-Time Rate", "Overdue Now", "Most Borrowed Item"],
-            NumberColumns = new HashSet<int> { 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13 }
+            NumberColumns = new HashSet<int> { 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14 }
         };
         foreach (var l in labs)
         {
@@ -510,7 +520,8 @@ public class ReportService : IReportService
             var lateCount = mine.Count(f => f.ReturnedLate);
             var topItem = EquipmentStats(mine).FirstOrDefault();
             s.Rows.Add([l.Name, l.Code, l.Org ?? "Admin", N(l.Items), N(l.Units), N(mine.Count), N(mine.Count(f => f.PickedUp)),
-                N(mine.Count(f => f.Status == BorrowRequestStatus.Rejected)), N(mine.Count(f => f.Status == BorrowRequestStatus.Cancelled)),
+                N(mine.Count(f => f.Status == BorrowRequestStatus.Rejected)),
+                N(mine.Count(f => f.Status == BorrowRequestStatus.Cancelled && !f.Expired)), N(mine.Count(f => f.Expired)),
                 N(mine.Where(f => f.PickedUp).Sum(f => f.Units)), N(returned - lateCount), N(lateCount), Pct(Percent(returned - lateCount, returned)),
                 N(mine.Count(f => BorrowRules.IsOverdue(f.Status, f.DueAtUtc, nowUtc))),
                 topItem is null ? "" : $"{topItem.Name} ({topItem.Units} units)"]);
@@ -559,7 +570,7 @@ public class ReportService : IReportService
         doc.Sections.Add(monthly);
 
         var status = new ReportSection { Title = "Requests by status", Columns = ["Status", "Requests"], NumberColumns = new HashSet<int> { 1 } };
-        foreach (var g in facts.GroupBy(x => BorrowRules.DisplayStatus(x.Status, x.DueAtUtc, nowUtc)).OrderByDescending(g => g.Count()))
+        foreach (var g in facts.GroupBy(x => ReportStatus(x, nowUtc)).OrderByDescending(g => g.Count()))
             status.Rows.Add([g.Key.ToString(), N(g.Count())]);
         doc.Sections.Add(status);
 

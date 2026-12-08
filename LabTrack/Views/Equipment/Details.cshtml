@@ -59,7 +59,7 @@
             @* ---------- Stock ---------- *@
             <section class="lt-card p-6">
                 <h2 class="text-base font-bold text-slate-900">Stock</h2>
-                <div class="mt-4 grid grid-cols-3 gap-4 text-center">
+                <div class="mt-4 grid grid-cols-2 gap-4 text-center sm:grid-cols-4">
                     <div class="rounded-xl bg-slate-50 p-4">
                         <p class="text-2xl font-bold text-slate-900">@Model.TotalQuantity.ToString("N0", inv)</p>
                         <p class="text-xs font-medium text-slate-500">Total</p>
@@ -72,11 +72,53 @@
                         <p class="text-2xl font-bold text-slate-900">@Model.BorrowedQuantity.ToString("N0", inv)</p>
                         <p class="text-xs font-medium text-slate-500">Borrowed</p>
                     </div>
+                    <div class="rounded-xl @(Model.InRepairQuantity > 0 ? "bg-amber-50" : "bg-slate-50") p-4">
+                        <p class="text-2xl font-bold @(Model.InRepairQuantity > 0 ? "text-amber-700" : "text-slate-900")">@Model.InRepairQuantity.ToString("N0", inv)</p>
+                        <p class="text-xs font-medium text-slate-500">In repair</p>
+                    </div>
                 </div>
                 <div class="mt-4 h-2 overflow-hidden rounded-full bg-slate-100" title="@pct% available">
                     <div class="h-full rounded-full bg-royal" style="width: @pct%"></div>
                 </div>
                 <p class="mt-2 text-xs text-slate-500">@pct% of units are on the shelf.</p>
+
+                @if (Model.InRepairQuantity > 0)
+                {
+                    <div class="mt-5 rounded-xl border border-amber-200 bg-amber-50 p-4">
+                        <p class="flex items-center gap-2 text-sm font-semibold text-amber-900">
+                            @Icons.Render("wrench", "size-4")
+                            @Model.InRepairQuantity @(Model.InRepairQuantity == 1 ? "unit came" : "units came") back damaged and @(Model.InRepairQuantity == 1 ? "is" : "are") set aside
+                        </p>
+                        <p class="mt-1 text-xs text-amber-800">They aren't lent until you put them back. Fixed: back on the shelf. Can't be fixed: write off (taken off the total).</p>
+                        <div class="mt-3 flex flex-wrap items-start gap-2">
+                            <form method="post" asp-action="Repair" asp-route-id="@Model.Id" data-submit-once class="flex items-end gap-2">
+                                <input type="hidden" name="writeOff" value="false" />
+                                <label class="block">
+                                    <span class="text-xs font-semibold text-amber-900">Units fixed</span>
+                                    <input type="number" name="count" value="@Model.InRepairQuantity" min="1" max="@Model.InRepairQuantity" step="1" required class="lt-input mt-1 w-24 py-2" />
+                                </label>
+                                <button type="submit" class="lt-btn-primary py-2" data-busy-text="Saving…">
+                                    @Icons.Render("check-circle", "size-4")<span>Back on the shelf</span>
+                                </button>
+                            </form>
+                            <details class="group">
+                                <summary class="mt-5 flex cursor-pointer list-none items-center gap-2 rounded-xl border border-rose-200 bg-white px-4 py-2 text-sm font-semibold text-rose-600 hover:bg-rose-50 [&::-webkit-details-marker]:hidden">
+                                    @Icons.Render("trash", "size-4") Write off…
+                                </summary>
+                                <form method="post" asp-action="Repair" asp-route-id="@Model.Id" data-submit-once class="mt-2 flex items-end gap-2 rounded-xl border border-rose-200 bg-white p-3">
+                                    <input type="hidden" name="writeOff" value="true" />
+                                    <label class="block">
+                                        <span class="text-xs font-semibold text-rose-800">Units that can't be fixed</span>
+                                        <input type="number" name="count" value="1" min="1" max="@Model.InRepairQuantity" step="1" required class="lt-input mt-1 w-24 py-2" />
+                                    </label>
+                                    <button type="submit" class="inline-flex items-center gap-2 rounded-xl bg-rose-600 px-4 py-2 text-sm font-semibold text-white hover:bg-rose-700" data-busy-text="Saving…">
+                                        <span>Take off the total</span>
+                                    </button>
+                                </form>
+                            </details>
+                        </div>
+                    </div>
+                }
             </section>
 
             @* ---------- Details ---------- *@
@@ -105,3 +147,7 @@
         </div>
     </div>
 </div>
+
+@section Scripts {
+    <script src="~/js/inventory.js" asp-append-version="true"></script>
+}

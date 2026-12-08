@@ -160,7 +160,7 @@ public class ActivityLogService : IActivityLogService
                     switch (BorrowWorkflowRules.WhoCancelled(r.DecisionNote))
                     {
                         case CancelledBy.Expired:      // approved, nobody picked it up by 9:00 PM
-                            Add(cancelled, ActivityKind.Borrowing, "slate", "LabTrack", "closed", reference, $"({r.Borrower}, not picked up)", r.Id);
+                            Add(cancelled, ActivityKind.Borrowing, "slate", reference, "expired:", "not picked up", $"in time ({r.Borrower})", r.Id);
                             break;
                         case CancelledBy.Laboratory:
                             Add(cancelled, ActivityKind.Borrowing, "rose", r.Decider ?? r.Lab, "cancelled the approval of", reference, $"({r.Borrower})", r.Id);

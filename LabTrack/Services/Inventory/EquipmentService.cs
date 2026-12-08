@@ -27,6 +27,9 @@ public interface IEquipmentService
     Task<ServiceResult> UpdateAsync(int id, EquipmentFormViewModel form, UserScope scope, CancellationToken ct = default);
     Task<ServiceResult> DeleteAsync(int id, UserScope scope, CancellationToken ct = default);
 
+    /// <summary>Units set aside for repair (they came back damaged): back on the shelf when fixed, or written off.</summary>
+    Task<ServiceResult> FinishRepairAsync(int id, int count, bool writeOff, UserScope scope, CancellationToken ct = default);
+
     Task<byte[]> ExportCsvAsync(EquipmentQuery query, UserScope scope, CancellationToken ct = default);
 }
 
@@ -71,6 +74,7 @@ public class EquipmentService : IEquipmentService
             : (e.Laboratory.Organization.DisplayName != "" ? e.Laboratory.Organization.DisplayName : e.Laboratory.Organization.Email),
         TotalQuantity = e.TotalQuantity,
         AvailableQuantity = e.AvailableQuantity,
+        InRepairQuantity = e.InRepairQuantity,
         Condition = e.Condition,
         PhotoPath = e.PhotoPath,
         UpdatedAt = e.UpdatedAt
@@ -158,6 +162,7 @@ public class EquipmentService : IEquipmentService
                     : (e.Laboratory.Organization.DisplayName != "" ? e.Laboratory.Organization.DisplayName : e.Laboratory.Organization.Email),
                 TotalQuantity = e.TotalQuantity,
                 AvailableQuantity = e.AvailableQuantity,
+                InRepairQuantity = e.InRepairQuantity,
                 Condition = e.Condition,
                 Location = e.Location,
                 Description = e.Description,
@@ -200,7 +205,8 @@ public class EquipmentService : IEquipmentService
                 Location = e.Location,
                 Description = e.Description,
                 CurrentPhotoPath = e.PhotoPath,
-                BorrowedQuantity = e.TotalQuantity - e.AvailableQuantity
+                BorrowedQuantity = e.TotalQuantity - e.AvailableQuantity - e.InRepairQuantity,
+                InRepairQuantity = e.InRepairQuantity
             })
             .FirstOrDefaultAsync(ct);
 
@@ -220,10 +226,11 @@ public class EquipmentService : IEquipmentService
             // Values shown on the form come from the database, never from posted fields.
             var current = await EquipmentFor(scope)
                 .Where(e => e.Id == form.Id.Value)
-                .Select(e => new { e.PhotoPath, Borrowed = e.TotalQuantity - e.AvailableQuantity })
+                .Select(e => new { e.PhotoPath, Borrowed = e.TotalQuantity - e.AvailableQuantity - e.InRepairQuantity, e.InRepairQuantity })
                 .FirstOrDefaultAsync(ct);
             form.CurrentPhotoPath = current?.PhotoPath;
             form.BorrowedQuantity = current?.Borrowed ?? 0;
+            form.InRepairQuantity = current?.InRepairQuantity ?? 0;
         }
     }
 
@@ -306,7 +313,7 @@ public class EquipmentService : IEquipmentService
                     "This equipment has borrowing history in its current laboratory, so it can't be moved. Add it to the other laboratory as a new item instead.");
         }
 
-        var stock = EquipmentRules.ChangeTotal(entity.TotalQuantity, entity.AvailableQuantity, form.TotalQuantity!.Value);
+        var stock = EquipmentRules.ChangeTotal(entity.TotalQuantity, entity.AvailableQuantity, form.TotalQuantity!.Value, entity.InRepairQuantity);
         if (!stock.Ok) return ServiceResult.Fail(nameof(form.TotalQuantity), stock.Error!);
 
         if (form.Photo is not null)
@@ -395,6 +402,29 @@ public class EquipmentService : IEquipmentService
         return ServiceResult.Ok(id);
     }
 
+    public async Task<ServiceResult> FinishRepairAsync(int id, int count, bool writeOff, UserScope scope, CancellationToken ct = default)
+    {
+        var entity = await EquipmentFor(scope).FirstOrDefaultAsync(e => e.Id == id, ct);
+        if (entity is null) return ServiceResult.Missing();
+
+        var error = EquipmentRules.CheckRepairCount(entity.InRepairQuantity, count);
+        if (error is not null) return ServiceResult.Fail("count", error);
+
+        entity.InRepairQuantity -= count;
+        if (writeOff) entity.TotalQuantity -= count;   // can't be fixed: no longer owned
+        else entity.AvailableQuantity += count;        // fixed: back on the shelf
+        entity.UpdatedAt = _clock.GetUtcNow().UtcDateTime;
+        await _db.SaveChangesAsync(ct);
+
+        var (name, total, lab) = (entity.Name, entity.TotalQuantity, await LabNameAsync(entity.LaboratoryId, ct));
+        await _alerts.NotifyAsync(NotificationType.EquipmentChange, writeOff ? "Equipment written off" : "Equipment repaired",
+            who => writeOff
+                ? $"{who} wrote off {AlertText.Units(count)} of {name} in {lab} (couldn't be fixed). {AlertText.Units(total)} left."
+                : $"{who} put {AlertText.Units(count)} of {name} back on the shelf in {lab} after repair.",
+            $"/Equipment/Details/{id}", ct);
+        return ServiceResult.Ok(id);
+    }
+
     /// <summary>Checks shared by create and update: lab permission, category, duplicate name.</summary>
     private async Task<ServiceResult?> ValidateCommonAsync(EquipmentFormViewModel form, UserScope scope, int? existingId, CancellationToken ct)
     {
@@ -433,7 +463,7 @@ public class EquipmentService : IEquipmentService
             .ToListAsync(ct);
 
         var sb = new StringBuilder();
-        sb.AppendLine("Name,Brand,Model,Category,Laboratory,Managed By,Total,Available,Borrowed,Condition,Status,Last Updated");
+        sb.AppendLine("Name,Brand,Model,Category,Laboratory,Managed By,Total,Available,Borrowed,In Repair,Condition,Status,Last Updated");
         foreach (var r in rows)
         {
             var cells = new[]
@@ -441,7 +471,8 @@ public class EquipmentService : IEquipmentService
                 r.Name, r.Brand ?? "", r.Model ?? "", r.CategoryName, r.LaboratoryName, r.OrganizationName ?? "Admin",
                 r.TotalQuantity.ToString(CultureInfo.InvariantCulture),
                 r.AvailableQuantity.ToString(CultureInfo.InvariantCulture),
-                (r.TotalQuantity - r.AvailableQuantity).ToString(CultureInfo.InvariantCulture),
+                Math.Max(0, r.TotalQuantity - r.AvailableQuantity - r.InRepairQuantity).ToString(CultureInfo.InvariantCulture),
+                r.InRepairQuantity.ToString(CultureInfo.InvariantCulture),
                 EquipmentRules.Label(r.Condition),
                 EquipmentRules.Label(r.Availability),
                 LocalTime.FromUtc(r.UpdatedAt).ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)

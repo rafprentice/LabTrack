@@ -31,7 +31,7 @@ Search (BR number, borrower, Student ID, email, item), laboratory and borrower-t
 
 The button is also on the request's details page (red overdue banner). Sending is a POST with an anti-forgery token, and the page only redirects back to LabTrack pages.
 
-Approving, recording a pick-up and recording a return are on each request's page, for whoever handles that laboratory (see [REQUEST-EQUIPMENT.md](REQUEST-EQUIPMENT.md)).
+Approving, recording a pick-up and recording a return are on each request's page and on **Today**, for whoever handles that laboratory (see [REQUEST-EQUIPMENT.md](REQUEST-EQUIPMENT.md) and [RETURN-CHECKS.md](RETURN-CHECKS.md)). A request returned in parts stays here with only the units still out.
 
 ## Data
 

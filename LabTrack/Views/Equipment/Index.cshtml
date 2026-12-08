@@ -248,6 +248,10 @@
                                     <div class="mt-1.5 h-1.5 w-24 overflow-hidden rounded-full bg-slate-100">
                                         <div class="h-full rounded-full bg-royal" style="width: @pct%"></div>
                                     </div>
+                                    @if (e.InRepairQuantity > 0)
+                                    {
+                                        <p class="mt-1 whitespace-nowrap text-[11px] font-semibold text-amber-700">@e.InRepairQuantity in repair</p>
+                                    }
                                 </td>
                                 <td class="px-5 py-3.5">
                                     <span class="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold @cond.Css">

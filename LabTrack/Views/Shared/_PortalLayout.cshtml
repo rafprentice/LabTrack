@@ -5,9 +5,11 @@
     The menu changes with the logged-in user's role.
     Pages can set:
       ViewData["Title"]                 page title
-      ViewData["ActiveNav"]             "Dashboard", "Equipment", "BorrowRequests", "Returns", "Users", "Reports", "Settings",
+      ViewData["ActiveNav"]             "Dashboard", "Today", "Equipment", "BorrowRequests", "Returns", "Users", "Reports", "Settings",
                                         students: "StudentDashboard", "RequestEquipment", "MyRequests"
       ViewData["UserDisplayName"]       optional; otherwise the logged-in user's name is used
+      ViewData["LiveStamp"]             optional; the page reloads itself when the stamp at ViewData["LiveUrl"]
+                                        (default /Student/Live) changes (live-refresh.js)
     The bell (unread count + dropdown) is the NotificationBell view component.
 *@
 @{
@@ -29,6 +31,7 @@
         ? new[]
         {
             (Key: "Dashboard",      Label: "Dashboard",          Icon: "dashboard", Controller: "Admin",          Action: "Dashboard"),
+            (Key: "Today",          Label: "Today",              Icon: "calendar",  Controller: "BorrowRequests", Action: "Today"),
             (Key: "Equipment",      Label: "Equipment",          Icon: "package",   Controller: "Equipment",      Action: "Index"),
             (Key: "BorrowRequests", Label: "Borrow Requests",    Icon: "clipboard", Controller: "BorrowRequests", Action: "Index"),
             (Key: "Returns",        Label: "Returns & Overdue",  Icon: "undo",      Controller: "Returns",        Action: "Index"),
@@ -44,6 +47,7 @@
         }
         : new[]
         {
+            (Key: "Today",          Label: "Today",              Icon: "calendar",  Controller: "BorrowRequests", Action: "Today"),
             (Key: "Equipment",      Label: "Equipment",          Icon: "package",   Controller: "Equipment",      Action: "Index"),
             (Key: "BorrowRequests", Label: "Borrow Requests",    Icon: "clipboard", Controller: "BorrowRequests", Action: "Index"),
             (Key: "Returns",        Label: "Returns & Overdue",  Icon: "undo",      Controller: "Returns",        Action: "Index"),
@@ -198,6 +202,16 @@
     </div>
 
     <script src="~/js/admin-layout.js" asp-append-version="true"></script>
+    @if (ViewData["LiveStamp"] is string liveStamp)
+    {
+        <span hidden data-live data-live-url="@(ViewData["LiveUrl"] as string ?? Url.Action("Live", "Student"))" data-live-stamp="@liveStamp"></span>
+        <div hidden data-live-toast role="status"
+             class="fixed bottom-4 left-1/2 z-50 flex -translate-x-1/2 items-center gap-3 rounded-2xl bg-slate-900 px-4 py-3 text-sm text-white shadow-xl">
+            <span>Something changed on this page.</span>
+            <button type="button" data-live-reload class="rounded-lg bg-white px-3 py-1.5 text-xs font-semibold text-slate-900 hover:bg-blue-50">Refresh</button>
+        </div>
+        <script src="~/js/live-refresh.js" asp-append-version="true"></script>
+    }
     @await RenderSectionAsync("Scripts", required: false)
 </body>
 </html>

@@ -77,7 +77,25 @@ public class RequestReviewViewModel
 
 /// <summary>Dashboard: an approved request to collect today.</summary>
 public sealed record PickUpCard(int Id, string Laboratory, string? Location, string ManagedBy, IReadOnlyList<(string Name, int Quantity)> Items,
-                                DateTime ApprovedLocal, DateTime DueAtUtc)
+                                DateTime ApprovedLocal, DateTime DueAtUtc, string? PickUpCode)
 {
     public string ReferenceNo => BorrowRequest.FormatReference(Id);
+    public string? CodeText => PickUpCode is null ? null : ReturnCheckRules.FormatCode(PickUpCode);
+}
+
+/// <summary>
+/// "Record return" on a borrowed request: per BorrowRequestItem id, how many units came back fine, damaged or missing.
+/// AllBack = everything still out came back fine.
+/// </summary>
+public class ReturnForm
+{
+    public bool AllBack { get; set; }
+    public Dictionary<int, int> Good { get; set; } = new();
+    public Dictionary<int, int> Damaged { get; set; } = new();
+    public Dictionary<int, int> Missing { get; set; } = new();
+    public string? Note { get; set; }
+
+    public int GoodOf(int itemId) => Good.GetValueOrDefault(itemId);
+    public int DamagedOf(int itemId) => Damaged.GetValueOrDefault(itemId);
+    public int MissingOf(int itemId) => Missing.GetValueOrDefault(itemId);
 }

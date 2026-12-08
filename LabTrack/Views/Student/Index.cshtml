@@ -161,7 +161,7 @@
                 <div class="flex items-start justify-between gap-3 p-6 pb-4">
                     <div>
                         <h2 id="pickup-title" class="text-base font-bold text-slate-900">Ready to Pick Up</h2>
-                        <p class="text-xs text-slate-500">Approved requests to collect today. Go to the room before @Model.ReturnTimeLabel.</p>
+                        <p class="text-xs text-slate-500">Approved requests to collect today. Go to the room before @Model.ReturnTimeLabel and show the pick-up code.</p>
                     </div>
                     <span class="flex size-9 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600">@Icons.Render("shopping-bag", "size-4")</span>
                 </div>
@@ -203,7 +203,15 @@
                                     </div>
                                 </div>
                                 <div class="shrink-0 text-left sm:text-right">
-                                    <span class="inline-flex items-center gap-1 rounded-full bg-emerald-600 px-2.5 py-1 text-xs font-bold text-white">@Icons.Render("check-circle", "size-3.5") Approved</span>
+                                    @if (p.CodeText is not null)
+                                    {
+                                        <p class="text-[11px] font-semibold uppercase tracking-wider text-emerald-700">Pick-up code</p>
+                                        <p class="mt-0.5 inline-block rounded-lg bg-white px-3 py-1 font-mono text-lg font-bold tracking-[0.15em] text-emerald-800 ring-1 ring-emerald-200">@p.CodeText</p>
+                                    }
+                                    else
+                                    {
+                                        <span class="inline-flex items-center gap-1 rounded-full bg-emerald-600 px-2.5 py-1 text-xs font-bold text-white">@Icons.Render("check-circle", "size-3.5") Approved</span>
+                                    }
                                     <p class="mt-1 text-xs text-slate-500">Pick up before @Model.ReturnTimeLabel · <span data-countdown="@Iso(p.DueAtUtc)">@ReturnRules.TimeLeft(p.DueAtUtc, Model.NowUtc)</span></p>
                                 </div>
                             </li>

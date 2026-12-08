@@ -16,6 +16,7 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser>
     public DbSet<Equipment> Equipment => Set<Equipment>();
     public DbSet<BorrowRequest> BorrowRequests => Set<BorrowRequest>();
     public DbSet<BorrowRequestItem> BorrowRequestItems => Set<BorrowRequestItem>();
+    public DbSet<ReturnRecord> ReturnRecords => Set<ReturnRecord>();
     public DbSet<Notification> Notifications => Set<Notification>();
     public DbSet<ReportRun> ReportRuns => Set<ReportRun>();
 
@@ -73,9 +74,11 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser>
 
             item.HasIndex(e => new { e.LaboratoryId, e.Name });
 
+            // On the shelf + set aside for repair never exceeds what the lab owns.
+            // TotalQuantity can reach 0 when every unit was reported missing.
             item.ToTable(t => t.HasCheckConstraint(
                 "CK_Equipment_Quantities",
-                "\"TotalQuantity\" >= 1 AND \"AvailableQuantity\" >= 0 AND \"AvailableQuantity\" <= \"TotalQuantity\""));
+                "\"TotalQuantity\" >= 0 AND \"AvailableQuantity\" >= 0 AND \"InRepairQuantity\" >= 0 AND \"AvailableQuantity\" + \"InRepairQuantity\" <= \"TotalQuantity\""));
         });
 
         // ---------- BorrowRequest: one borrower, one laboratory, many items ----------
@@ -122,7 +125,32 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser>
 
             line.HasIndex(i => new { i.BorrowRequestId, i.EquipmentId }).IsUnique(); // each item once per request
 
-            line.ToTable(t => t.HasCheckConstraint("CK_BorrowRequestItem_Quantity", "\"Quantity\" >= 1"));
+            line.Ignore(i => i.OutstandingQuantity); // calculated, not stored
+
+            line.ToTable(t =>
+            {
+                t.HasCheckConstraint("CK_BorrowRequestItem_Quantity", "\"Quantity\" >= 1");
+                // What came back never exceeds what was borrowed
+                t.HasCheckConstraint("CK_BorrowRequestItem_Returns",
+                    "\"ReturnedQuantity\" >= 0 AND \"DamagedQuantity\" >= 0 AND \"MissingQuantity\" >= 0 " +
+                    "AND \"ReturnedQuantity\" + \"DamagedQuantity\" + \"MissingQuantity\" <= \"Quantity\"");
+            });
+        });
+
+        // ---------- ReturnRecord: each time the lab recorded items coming back ----------
+        builder.Entity<ReturnRecord>(record =>
+        {
+            record.HasOne(x => x.BorrowRequest)
+                  .WithMany(r => r.ReturnRecords)
+                  .HasForeignKey(x => x.BorrowRequestId)
+                  .OnDelete(DeleteBehavior.Cascade);
+
+            record.HasOne(x => x.RecordedBy)
+                  .WithMany()
+                  .HasForeignKey(x => x.RecordedById)
+                  .OnDelete(DeleteBehavior.SetNull); // keep the history if the account is deleted
+
+            record.HasIndex(x => x.BorrowRequestId);
         });
 
         // ---------- Notification ----------

@@ -104,9 +104,13 @@ public class ReturnsService : IReturnsService
         OrganizationName = r.Laboratory.Organization == null
             ? null
             : (r.Laboratory.Organization.DisplayName != "" ? r.Laboratory.Organization.DisplayName : r.Laboratory.Organization.Email),
-        FirstItemName = r.Items.OrderBy(i => i.Id).Select(i => i.Equipment!.Name).FirstOrDefault(),
-        ItemCount = r.Items.Count(),
-        TotalUnits = r.Items.Sum(i => i.Quantity),
+        // Still out: a request returned in parts only counts what the borrower still has
+        FirstItemName = r.Items.Where(i => r.Status != BorrowRequestStatus.Borrowed || i.Quantity > i.ReturnedQuantity + i.DamagedQuantity + i.MissingQuantity)
+            .OrderBy(i => i.Id).Select(i => i.Equipment!.Name).FirstOrDefault(),
+        ItemCount = r.Items.Count(i => r.Status != BorrowRequestStatus.Borrowed || i.Quantity > i.ReturnedQuantity + i.DamagedQuantity + i.MissingQuantity),
+        TotalUnits = r.Status == BorrowRequestStatus.Borrowed
+            ? r.Items.Sum(i => i.Quantity - i.ReturnedQuantity - i.DamagedQuantity - i.MissingQuantity)
+            : r.Items.Sum(i => i.Quantity),
         SavedStatus = r.Status,
         BorrowDate = r.BorrowDate,
         DueAtUtc = r.DueAtUtc,
@@ -172,7 +176,8 @@ public class ReturnsService : IReturnsService
         var stats = new ReturnsStats
         {
             DueTonight = await borrowed.CountAsync(r => r.DueAtUtc >= nowUtc, ct),
-            DueTonightUnits = await borrowed.Where(r => r.DueAtUtc >= nowUtc).SelectMany(r => r.Items).SumAsync(i => i.Quantity, ct),
+            DueTonightUnits = await borrowed.Where(r => r.DueAtUtc >= nowUtc).SelectMany(r => r.Items)
+                .SumAsync(i => i.Quantity - i.ReturnedQuantity - i.DamagedQuantity - i.MissingQuantity, ct),
             Overdue = await borrowed.CountAsync(r => r.DueAtUtc < nowUtc, ct),
             OldestOverdueDueUtc = await borrowed.Where(r => r.DueAtUtc < nowUtc)
                 .OrderBy(r => r.DueAtUtc).Select(r => (DateTime?)r.DueAtUtc).FirstOrDefaultAsync(ct),
@@ -368,10 +373,11 @@ public class ReturnsService : IReturnsService
                     $"{request.Borrower} was told at {Clock(availableAt!.Value - ReturnRules.FollowUpCooldown)}. You can send another reminder at {Clock(availableAt.Value)}.");
         }
 
+        // Only what the borrower still has (part may already be back)
         var lines = await _db.BorrowRequestItems
-            .Where(i => i.BorrowRequestId == requestId)
+            .Where(i => i.BorrowRequestId == requestId && i.Quantity > i.ReturnedQuantity + i.DamagedQuantity + i.MissingQuantity)
             .OrderBy(i => i.Id)
-            .Select(i => new { i.Equipment!.Name, i.Quantity })
+            .Select(i => new { i.Equipment!.Name, Quantity = i.Quantity - i.ReturnedQuantity - i.DamagedQuantity - i.MissingQuantity })
             .ToListAsync(ct);
         var items = ReturnRules.DescribeItems(lines.Select(l => (l.Name, l.Quantity)).ToList());
 

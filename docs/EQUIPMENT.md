@@ -23,14 +23,17 @@ ApplicationUser (Organization) 1 ──< many Laboratory 1 ──< many Equipmen
 |---|---|
 | `Laboratory` | Name, Code (unique, upper case), Location, Description, OrganizationId (null = Admin-managed) |
 | `EquipmentCategory` | Name (8 categories are created by the migration) |
-| `Equipment` | Name, Brand, Model, Category, Laboratory, TotalQuantity, AvailableQuantity, Condition, Location, Description, PhotoPath |
+| `Equipment` | Name, Brand, Model, Category, Laboratory, TotalQuantity, AvailableQuantity, InRepairQuantity, Condition, Location, Description, PhotoPath |
 
 Equipment is counted **by quantity**: "Digital Multimeter, 10 units, 7 available".
-`AvailableQuantity` starts equal to `TotalQuantity`. The borrowing module will lower it when units go out and raise it on return.
+`AvailableQuantity` starts equal to `TotalQuantity`. Borrowing lowers it when units are picked up and raises it when they come back fine.
+Units that come back damaged go to `InRepairQuantity` (set aside, not lent); units reported missing come off `TotalQuantity`.
+So **Total = Available + In repair + borrowed**. See [RETURN-CHECKS.md](RETURN-CHECKS.md).
 
 ## Rules (in `Services/Inventory/EquipmentRules.cs`, unit-tested)
 
-- Quantity: 1 to 10,000. When the total is edited, borrowed units stay borrowed, and the total can't go below them.
+- Quantity: 1 to 10,000. When the total is edited, borrowed and in-repair units stay as they are, and the total can't go below them.
+- **In repair** (equipment page): when the units are fixed, **Back on the shelf**; when they can't be fixed, **Write off** (taken off the total). The Equipment list shows "1 in repair" under the stock.
 - An equipment name can't repeat inside the same lab (case-insensitive).
 - Status: **Out of Service** if Damaged or Under Maintenance, **All Borrowed** at 0 available, **Low Stock** at 20% or less, otherwise **Available**.
 - Equipment with borrowed units can't be deleted or moved to another lab. A lab with equipment can't be deleted.

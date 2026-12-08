@@ -26,7 +26,7 @@ Requests are counted by their **borrow date**. "vs last year" compares the same 
 | **On-Time Returns** card | Share of returned requests that came back by the deadline (e.g. 50 of 58 = 86%) |
 | **Borrowers** card | Different students and organizations who borrowed, and how many requests are overdue now |
 | **Borrow Requests per Month** | One pair of bars per month: this academic year vs last |
-| **Requests by Status** | Pending, approved, borrowed, overdue, returned, rejected, cancelled |
+| **Requests by Status** | Pending, approved, borrowed, overdue, returned, rejected, cancelled, and **expired** (approved but not picked up by 9:00 PM) |
 | **Most Borrowed Equipment** | Top 5 by units lent |
 | **Laboratory Activity** | Requests, units lent, on-time rate and overdue now, per laboratory |
 | **Download a Report** | The five reports below, each as **CSV** or **PDF** |
@@ -40,8 +40,8 @@ Requests are counted by their **borrow date**. "vs last year" compares the same 
 |---|---|---|
 | Borrowing Log | request | Reference, borrow date, borrower, type, Student ID / charter code, laboratory, items, units, status, picked up, returned, on time / late, purpose |
 | Overdue & Late Returns | request returned late or still overdue | Reference, borrower, email, contact number, laboratory, items, due, returned, late by, reminders sent |
-| Equipment Inventory & Condition | equipment item | Category, brand / model, laboratory, condition, total, available, out now, times borrowed, units lent, last borrowed |
-| Laboratory Usage Summary | laboratory | Managed by, equipment, requests, picked up, rejected, cancelled, units lent, on time, late, on-time rate, overdue now, most borrowed item |
+| Equipment Inventory & Condition | equipment item | Category, brand / model, laboratory, condition (with "· 1 in repair"), total, available, out now, times borrowed, units lent, last borrowed |
+| Laboratory Usage Summary | laboratory | Managed by, equipment, requests, picked up, rejected, cancelled, expired, units lent, on time, late, on-time rate, overdue now, most borrowed item |
 | Most Borrowed in a Month | equipment item | Rank, units lent, times borrowed, different borrowers (choose the month) |
 
 - **CSV** downloads a file for Excel (UTF-8, so names and dashes show correctly). Text that starts with `=`, `+`, `-` or `@` gets a leading `'` so Excel never runs it as a formula.

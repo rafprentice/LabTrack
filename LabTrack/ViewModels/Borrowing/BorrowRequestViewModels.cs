@@ -103,6 +103,8 @@ public class BorrowRequestIndexViewModel
 
 public class BorrowRequestLine
 {
+    /// <summary>The BorrowRequestItem id (used by the "record return" form).</summary>
+    public int ItemId { get; set; }
     public int EquipmentId { get; set; }
     public string Name { get; set; } = string.Empty;
     public string? Brand { get; set; }
@@ -111,8 +113,17 @@ public class BorrowRequestLine
     public string? PhotoPath { get; set; }
     public int Quantity { get; set; }
 
+    // What came back so far (filled for every request; see ReturnCheckRules.Outcome for old ones)
+    public int ReturnedQuantity { get; set; }
+    public int DamagedQuantity { get; set; }
+    public int MissingQuantity { get; set; }
+    public int Outstanding { get; set; }
+
     public string BrandModel => string.Join(" ", new[] { Brand, Model }.Where(s => !string.IsNullOrWhiteSpace(s)));
 }
+
+/// <summary>One "items came back" entry recorded by the lab.</summary>
+public sealed record ReturnRecordView(DateTime AtUtc, string? ByName, int Good, int Damaged, int Missing, string Summary, string? Note);
 
 /// <summary>One step in the request's history, oldest first.</summary>
 public sealed record TimelineStep(string Title, string? Detail, DateTime AtLocal, string Icon, string Tone);
@@ -151,6 +162,15 @@ public class BorrowRequestDetailsViewModel
     public BorrowRequestStatus SavedStatus { get; set; }
     public BorrowStatus Status { get; set; }
 
+    /// <summary>The code the student shows at pick-up (only shown to the student).</summary>
+    public string? PickUpCode { get; set; }
+
+    /// <summary>Each time the lab recorded items coming back, oldest first.</summary>
+    public IReadOnlyList<ReturnRecordView> Returns { get; set; } = [];
+
+    public int OutstandingUnits => Items.Sum(i => i.Outstanding);
+    public bool PartlyReturned => SavedStatus == BorrowRequestStatus.Borrowed && Returns.Count > 0;
+
     public DateTime RequestedAt { get; set; }
     public DateTime? DecidedAt { get; set; }
     public string? DecidedByName { get; set; }
@@ -174,3 +194,34 @@ public class BorrowRequestDetailsViewModel
 
     public int TotalUnits => Items.Sum(i => i.Quantity);
 }
+
+/// <summary>One request on the lab's Today page.</summary>
+public sealed record TodayCard(
+    int Id, string Borrower, string? BorrowerCode, string Laboratory, string ItemsText, int Units, string Purpose,
+    DateTime RequestedAtUtc, DateTime? ApprovedAtUtc, DateTime DueAtUtc, bool NeedsCode, bool PartlyReturned)
+{
+    public string ReferenceNo => BorrowRequest.FormatReference(Id);
+}
+
+/// <summary>/BorrowRequests/Today: the day's work for the laboratories this user handles.</summary>
+public class LabTodayViewModel
+{
+    /// <summary>Laboratories this user handles (its organization's, or the Admin's labs without one).</summary>
+    public IReadOnlyList<LabOption> Labs { get; set; } = [];
+    public int? LabId { get; set; }
+
+    public IReadOnlyList<TodayCard> ToApprove { get; set; } = [];
+    public IReadOnlyList<TodayCard> ToHandOut { get; set; } = [];
+    public IReadOnlyList<TodayCard> OutNow { get; set; } = [];
+    public IReadOnlyList<TodayCard> Overdue { get; set; } = [];
+    public int ReturnedToday { get; set; }
+
+    public DateTime NowLocal { get; set; }
+    public DateTime NowUtc { get; set; }
+    public string ReturnTimeLabel { get; set; } = "9:00 PM";
+    public bool RequestsOpen { get; set; }
+    public string LiveStamp { get; set; } = string.Empty;
+}
+
+/// <summary>A laboratory in the Today filter.</summary>
+public sealed record LabOption(int Id, string Name);

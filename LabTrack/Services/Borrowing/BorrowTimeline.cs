@@ -45,10 +45,22 @@ public static class BorrowTimeline
         foreach (var f in r.FollowUps)
             steps.Add(new("Reminder sent again", f.SenderName is null ? "Sent by hand" : $"by {f.SenderName}", LocalTime.FromUtc(f.SentAtUtc), "send", "rose"));
 
+        // Returns recorded in parts: each earlier entry is "Partly returned"; the last one closes the request.
+        var finalRecord = r.ReturnedAt is not null && r.Returns.Count > 0 ? r.Returns[^1] : null;
+        foreach (var record in r.Returns.Where(x => !ReferenceEquals(x, finalRecord)))
+        {
+            var problem = record.Damaged + record.Missing > 0;
+            steps.Add(new("Partly returned", WithNote(Who(record.Summary, record.ByName), record.Note),
+                LocalTime.FromUtc(record.AtUtc), "undo", problem ? "rose" : "blue"));
+        }
+
         if (r.ReturnedAt is DateTime returned)
         {
             var late = returned > r.DueAtUtc ? $"{LateBy(returned - r.DueAtUtc)} late" : "On time";
-            steps.Add(new("Returned", late, LocalTime.FromUtc(returned), "undo", returned > r.DueAtUtc ? "amber" : "emerald"));
+            var problem = finalRecord is not null && finalRecord.Damaged + finalRecord.Missing > 0;
+            var detail = problem ? WithNote($"{late} · {finalRecord!.Summary}", finalRecord.Note) : late;
+            steps.Add(new("Returned", detail, LocalTime.FromUtc(returned), "undo",
+                problem ? "rose" : returned > r.DueAtUtc ? "amber" : "emerald"));
         }
 
         if (r.CancelledAt is DateTime cancelled)
@@ -64,6 +76,9 @@ public static class BorrowTimeline
 
         return steps.OrderBy(s => s.AtLocal).ToList();
     }
+
+    private static string Who(string text, string? by) => by is null ? text : $"{text} · recorded by {by}";
+    private static string WithNote(string text, string? note) => string.IsNullOrWhiteSpace(note) ? text : $"{text} · “{note}”";
 
     /// <summary>"45 min", "2 h 5 min", "1 day 3 h".</summary>
     public static string LateBy(TimeSpan span)

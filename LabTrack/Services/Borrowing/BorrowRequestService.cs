@@ -108,7 +108,7 @@ public class BorrowRequestService : IBorrowRequestService
         {
             Pending = await mine.CountAsync(r => r.Status == BorrowRequestStatus.Pending, ct),
             OutNow = await borrowed.CountAsync(ct),
-            UnitsOut = await borrowed.SelectMany(r => r.Items).SumAsync(i => i.Quantity, ct),
+            UnitsOut = await borrowed.SelectMany(r => r.Items).SumAsync(i => i.Quantity - i.ReturnedQuantity - i.DamagedQuantity - i.MissingQuantity, ct),
             Overdue = await borrowed.CountAsync(r => r.DueAtUtc < nowUtc, ct),
             DueTonight = await borrowed.CountAsync(r => r.DueAtUtc >= nowUtc && r.DueAtUtc < todayEndUtc, ct),
             ReturnedToday = await mine.CountAsync(r => r.Status == BorrowRequestStatus.Returned && r.ReturnedAt >= todayStartUtc, ct)
@@ -197,20 +197,46 @@ public class BorrowRequestService : IBorrowRequestService
                 CancelledAt = r.CancelledAt,
                 ReminderSentAt = r.ReminderSentAt,
                 OverdueNoticeSentAt = r.OverdueNoticeSentAt,
+                PickUpCode = r.PickUpCode,
                 Items = r.Items.OrderBy(i => i.Id).Select(i => new BorrowRequestLine
                 {
+                    ItemId = i.Id,
                     EquipmentId = i.EquipmentId,
                     Name = i.Equipment!.Name,
                     Brand = i.Equipment.Brand,
                     Model = i.Equipment.Model,
                     CategoryName = i.Equipment.Category!.Name,
                     PhotoPath = i.Equipment.PhotoPath,
-                    Quantity = i.Quantity
+                    Quantity = i.Quantity,
+                    ReturnedQuantity = i.ReturnedQuantity,
+                    DamagedQuantity = i.DamagedQuantity,
+                    MissingQuantity = i.MissingQuantity
                 }).ToList()
             })
             .FirstOrDefaultAsync(ct);
 
         if (details is null) return null;
+
+        // What came back: old requests (before return checks) count as complete and fine
+        foreach (var line in details.Items)
+        {
+            (line.ReturnedQuantity, line.DamagedQuantity, line.MissingQuantity) = ReturnCheckRules.Outcome(
+                details.SavedStatus, line.Quantity, line.ReturnedQuantity, line.DamagedQuantity, line.MissingQuantity);
+            line.Outstanding = details.SavedStatus == BorrowRequestStatus.Borrowed
+                ? ReturnCheckRules.Outstanding(line.Quantity, line.ReturnedQuantity, line.DamagedQuantity, line.MissingQuantity)
+                : 0;
+        }
+        details.Returns = (await _db.ReturnRecords
+                .Where(x => x.BorrowRequestId == id)
+                .OrderBy(x => x.RecordedAt).ThenBy(x => x.Id)
+                .Select(x => new
+                {
+                    x.RecordedAt, x.GoodUnits, x.DamagedUnits, x.MissingUnits, x.Summary, x.Note,
+                    By = x.RecordedBy == null ? null : (x.RecordedBy.DisplayName != "" ? x.RecordedBy.DisplayName : x.RecordedBy.Email)
+                })
+                .ToListAsync(ct))
+            .Select(x => new ReturnRecordView(x.RecordedAt, x.By, x.GoodUnits, x.DamagedUnits, x.MissingUnits, x.Summary, x.Note))
+            .ToList();
 
         // Overdue reminders sent by hand (the borrower's copies)
         details.FollowUps = (await _db.Notifications

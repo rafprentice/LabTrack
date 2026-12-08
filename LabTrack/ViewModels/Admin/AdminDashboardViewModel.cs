@@ -98,5 +98,6 @@ public enum BorrowStatus
     Returned,  // all items returned
     Overdue,   // past due date, not yet returned
     Rejected,
-    Cancelled
+    Cancelled,
+    Expired    // Reports only: approved, not picked up by the return time (saved as Cancelled)
 }

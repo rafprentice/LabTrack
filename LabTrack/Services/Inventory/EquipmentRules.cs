@@ -22,19 +22,31 @@ public static class EquipmentRules
     /// Example: 10 total, 7 available (3 out). New total 12 -> 9 available.
     /// The new total can't be lower than the units currently out.
     /// </summary>
-    public static (bool Ok, int NewAvailable, string? Error) ChangeTotal(int oldTotal, int oldAvailable, int newTotal)
+    public static (bool Ok, int NewAvailable, string? Error) ChangeTotal(int oldTotal, int oldAvailable, int newTotal, int inRepair = 0)
     {
-        var borrowed = Math.Max(0, oldTotal - oldAvailable);
+        var borrowed = Math.Max(0, oldTotal - oldAvailable - inRepair);
 
         if (newTotal < 1)
             return (false, oldAvailable, "Quantity must be at least 1.");
+
+        if (inRepair > 0 && newTotal < borrowed + inRepair)
+            return (false, oldAvailable,
+                $"{borrowed} borrowed and {inRepair} set aside for repair, so the quantity can't be lower than {borrowed + inRepair}. " +
+                "Write off the units that can't be fixed first.");
 
         if (newTotal < borrowed)
             return (false, oldAvailable,
                 $"{borrowed} {(borrowed == 1 ? "unit is" : "units are")} currently borrowed, so the quantity can't be lower than {borrowed}.");
 
-        return (true, newTotal - borrowed, null);
+        return (true, newTotal - borrowed - inRepair, null);
     }
+
+    /// <summary>Units set aside for repair: put back on the shelf, or written off (removed from the total).</summary>
+    public static string? CheckRepairCount(int inRepair, int count) =>
+        inRepair == 0 ? "No units are set aside for repair."
+        : count < 1 ? "Enter how many units."
+        : count > inRepair ? $"Only {inRepair} {(inRepair == 1 ? "unit is" : "units are")} set aside for repair."
+        : null;
 
     public static EquipmentAvailability Availability(int total, int available, EquipmentCondition condition)
     {

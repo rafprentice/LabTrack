@@ -12,6 +12,7 @@ public static class BorrowUi
         BorrowStatus.Borrowed => ("bg-amber-50 text-amber-700", "bg-amber-500"),
         BorrowStatus.Returned => ("bg-emerald-50 text-emerald-700", "bg-emerald-500"),
         BorrowStatus.Overdue => ("bg-rose-50 text-rose-700", "bg-rose-500"),
+        BorrowStatus.Expired => ("bg-slate-100 text-slate-500", "bg-slate-300"),
         _ => ("bg-slate-100 text-slate-600", "bg-slate-400") // Rejected, Cancelled
     };
 
