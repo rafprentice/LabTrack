@@ -5,7 +5,9 @@
 @using LabTrack.Services.Inventory
 @*
     Request Equipment, step 1: pick a laboratory, then items and how many (up to 5 each), and the purpose.
-    Works without JavaScript; wwwroot/js/student-request.js adds the + / - buttons, search, filters and the live summary.
+    Also used to change a pending request (Model.IsEditing: same laboratory) and for Request again (Model.Notice).
+    Works without JavaScript; wwwroot/js/student-request.js adds the + / - buttons, search, filters, the item
+    details pop-up and the live summary.
 *@
 @{
     Layout = "_PortalLayout";
@@ -21,6 +23,7 @@
     string? ErrorFor(string key) => formErrors.Where(e => e.Key == key).Select(e => e.ErrorMessage).FirstOrDefault();
     // Phones and tablets: a bar at the bottom with the count and a shortcut to the summary.
     var showBar = lab is not null && !blocked && Model.Items.Any(i => i.CanRequest);
+    var editing = Model.IsEditing;
 }
 
 <div class="mx-auto max-w-[1400px] space-y-6 @(showBar ? "pb-20 xl:pb-0" : "")">
@@ -29,11 +32,19 @@
     <section class="lt-card flex flex-col gap-5 p-6 lg:flex-row lg:items-center lg:justify-between">
         <div>
             <p class="text-xs font-semibold uppercase tracking-wider text-royal">Borrow for today · @today.ToString("dddd, MMM d", inv)</p>
-            <h1 class="mt-1 text-2xl font-bold tracking-tight text-slate-900">Request Equipment</h1>
-            <p class="mt-1 max-w-2xl text-sm text-slate-500">Choose a laboratory, pick what you need (up to @Model.MaxUnitsPerItem of each item), and tell the lab what it's for. Everything goes back by <span class="font-semibold text-slate-700">@Model.ReturnTimeLabel today</span>.</p>
+            @if (editing)
+            {
+                <h1 class="mt-1 text-2xl font-bold tracking-tight text-slate-900">Edit <span class="font-mono">@Model.EditingReference</span></h1>
+                <p class="mt-1 max-w-2xl text-sm text-slate-500">Change the items, quantities or purpose. The laboratory stays the same: to borrow from another one, cancel this request and send a new one.</p>
+            }
+            else
+            {
+                <h1 class="mt-1 text-2xl font-bold tracking-tight text-slate-900">Request Equipment</h1>
+                <p class="mt-1 max-w-2xl text-sm text-slate-500">Choose a laboratory, pick what you need (up to @Model.MaxUnitsPerItem of each item), and tell the lab what it's for. Everything goes back by <span class="font-semibold text-slate-700">@Model.ReturnTimeLabel today</span>.</p>
+            }
         </div>
         <ol class="flex shrink-0 flex-wrap items-center gap-2 whitespace-nowrap text-xs font-semibold lg:flex-nowrap" aria-label="Steps">
-            <li class="flex items-center gap-2 rounded-full bg-royal px-3 py-1.5 text-white"><span class="flex size-5 items-center justify-center rounded-full bg-white/20">1</span>Choose items</li>
+            <li class="flex items-center gap-2 rounded-full bg-royal px-3 py-1.5 text-white"><span class="flex size-5 items-center justify-center rounded-full bg-white/20">1</span>@(editing ? "Change items" : "Choose items")</li>
             <li class="text-slate-300" aria-hidden="true">@Icons.Render("arrow-right", "size-4")</li>
             <li class="flex items-center gap-2 rounded-full bg-slate-100 px-3 py-1.5 text-slate-500"><span class="flex size-5 items-center justify-center rounded-full bg-white">2</span>Review</li>
             <li class="text-slate-300" aria-hidden="true">@Icons.Render("arrow-right", "size-4")</li>
@@ -57,9 +68,26 @@
         </section>
     }
 
+    @if (Model.Notice is not null)
+    {
+        <section class="flex items-start gap-3 rounded-2xl border border-blue-100 bg-blue-50 px-5 py-4 text-sm text-royal" role="status">
+            @Icons.Render("repeat", "mt-0.5 size-5 shrink-0")
+            <p>@Model.Notice</p>
+        </section>
+    }
+
     @* ==================== LABORATORIES ==================== *@
     <section aria-labelledby="labs-title">
-        <h2 id="labs-title" class="mb-3 text-sm font-bold text-slate-900">1. Choose a laboratory <span class="font-normal text-slate-500">· one laboratory per request</span></h2>
+        <h2 id="labs-title" class="mb-3 text-sm font-bold text-slate-900">
+            @if (editing)
+            {
+                <text>1. Laboratory <span class="font-normal text-slate-500">· can't be changed</span></text>
+            }
+            else
+            {
+                <text>1. Choose a laboratory <span class="font-normal text-slate-500">· one laboratory per request</span></text>
+            }
+        </h2>
         @if (Model.Labs.Count == 0)
         {
             <div class="lt-card px-6 py-12 text-center">
@@ -73,7 +101,8 @@
                 @foreach (var l in Model.Labs)
                 {
                     var active = lab?.Id == l.Id;
-                    <a href="@Url.Action("Catalog", new { lab = l.Id })" data-lab-link="@l.Id" aria-current="@(active ? "true" : null)"
+                    @* While editing, the card is not a link (an <a> without href): the laboratory can't change. *@
+                    <a href="@(editing ? null : Url.Action("Catalog", new { lab = l.Id }))" data-lab-link="@(editing ? null : l.Id.ToString())" aria-current="@(active ? "true" : null)"
                        class="group flex items-start gap-3 rounded-2xl border p-4 transition-colors @(active ? "border-royal bg-blue-50/60 ring-2 ring-blue-100" : "border-slate-200 bg-white hover:border-blue-200 hover:bg-blue-50/30")">
                         <span class="flex size-10 shrink-0 items-center justify-center rounded-xl @(active ? "bg-royal text-white" : "bg-blue-50 text-royal")">@Icons.Render("building", "size-5")</span>
                         <span class="min-w-0 flex-1">
@@ -97,6 +126,10 @@
         <form method="post" asp-action="Review" data-request-form data-submit-once novalidate
               class="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_23rem] xl:items-start">
             <input type="hidden" name="LabId" value="@lab.Id" />
+            @if (editing)
+            {
+                <input type="hidden" name="EditingId" value="@Model.EditingId" />
+            }
 
             @* ==================== EQUIPMENT ==================== *@
             <section class="lt-card overflow-hidden" aria-labelledby="items-title">
@@ -137,9 +170,13 @@
                             var qty = Model.Form.QuantityOf(i.Id);
                             var error = ErrorFor($"Qty[{i.Id}]");
                             var lendable = i.Condition is EquipmentCondition.Good or EquipmentCondition.NeedsRepair;
+                            var leftText = !lendable ? "Can't be borrowed" : i.Requestable == 0 ? "None left today" : i.IsLowStock ? $"Only {i.Requestable} left today" : $"{i.Requestable} left today";
+                            var leftCss = !i.CanRequest ? "text-slate-400" : i.IsLowStock ? "text-amber-700" : "text-emerald-700";
                             <article data-item data-has-error="@(error is not null ? "true" : null)" data-name="@i.Name" data-category="@i.Category" data-search="@($"{i.Name} {i.Category} {i.BrandModel}".ToLowerInvariant())"
+                                     data-photo="@i.PhotoPath" data-brand="@i.BrandModel" data-description="@i.Description" data-left="@leftText" data-left-tone="@(leftCss)"
+                                     data-condition="@EquipmentRules.Label(i.Condition)" data-condition-tone="@(i.Condition == EquipmentCondition.Good ? "emerald" : lendable ? "amber" : "rose")"
                                      class="flex flex-col overflow-hidden rounded-2xl border transition-shadow @(error is not null ? "border-rose-300 ring-2 ring-rose-100" : qty > 0 ? "border-royal ring-2 ring-blue-100" : "border-slate-200")">
-                                <div class="relative h-24 bg-slate-50 sm:h-32">
+                                <button type="button" data-details class="relative block h-24 w-full bg-slate-50 text-left focus:outline-none focus-visible:ring-4 focus-visible:ring-blue-200 sm:h-32" aria-label="Details of @i.Name">
                                     @if (!string.IsNullOrEmpty(i.PhotoPath))
                                     {
                                         <img src="@i.PhotoPath" alt="" class="size-full object-cover" loading="lazy" />
@@ -153,9 +190,12 @@
                                     {
                                         <span class="absolute right-3 top-3 rounded-full px-2 py-0.5 text-[11px] font-semibold shadow-sm @(lendable ? "bg-amber-100 text-amber-800" : "bg-rose-100 text-rose-700")">@EquipmentRules.Label(i.Condition)</span>
                                     }
-                                </div>
+                                </button>
                                 <div class="flex flex-1 flex-col p-4">
-                                    <h3 class="text-sm font-bold text-slate-900">@i.Name</h3>
+                                    <div class="flex items-start justify-between gap-2">
+                                        <h3 class="text-sm font-bold text-slate-900">@i.Name</h3>
+                                        <button type="button" data-details class="shrink-0 rounded-md px-1.5 py-0.5 text-xs font-semibold text-royal hover:bg-blue-50">Details</button>
+                                    </div>
                                     @if (i.BrandModel is not null)
                                     {
                                         <p class="text-xs text-slate-400">@i.BrandModel</p>
@@ -165,8 +205,12 @@
                                         <p class="mt-1.5 line-clamp-2 text-xs text-slate-500">@i.Description</p>
                                     }
                                     <div class="mt-auto flex items-center justify-between gap-3 pt-4">
-                                        <p class="text-xs font-semibold @(i.CanRequest ? "text-emerald-700" : "text-slate-400")">
-                                            @(!lendable ? "Can't be borrowed" : i.Requestable == 0 ? "None left today" : $"{i.Requestable} left today")
+                                        <p class="flex items-center gap-1 text-xs font-semibold @leftCss">
+                                            @if (i.IsLowStock)
+                                            {
+                                                @Icons.Render("alert-triangle", "size-3.5 shrink-0")
+                                            }
+                                            @leftText
                                         </p>
                                         @if (i.CanRequest && !blocked)
                                         {
@@ -244,8 +288,12 @@
                 </dl>
 
                 <button type="submit" class="lt-btn-primary mt-5 w-full justify-center py-3" data-review @(blocked || Model.Items.Count == 0 ? "disabled" : "") data-busy-text="Checking…">
-                    @Icons.Render("clipboard", "size-4") <span>Review request</span>
+                    @Icons.Render("clipboard", "size-4") <span>@(editing ? "Review changes" : "Review request")</span>
                 </button>
+                @if (editing)
+                {
+                    <a asp-action="Details" asp-route-id="@Model.EditingId" class="mt-2 block text-center text-xs font-semibold text-slate-500 hover:text-royal">Keep it as it is</a>
+                }
                 <p class="mt-2 text-center text-[11px] text-slate-400">You'll see a summary before anything is sent.</p>
             </aside>
 
@@ -262,6 +310,30 @@
                 </div>
             }
         </form>
+
+        @* Item details: filled from the card's data-* attributes by student-request.js *@
+        <dialog data-item-dialog aria-labelledby="item-dialog-name"
+                class="m-auto max-h-[90vh] w-[calc(100%-2rem)] max-w-lg overflow-y-auto rounded-2xl bg-white p-0 shadow-xl backdrop:bg-slate-900/40">
+            <div class="relative h-48 bg-slate-50">
+                <img data-d-photo alt="" class="hidden size-full object-cover" />
+                <span data-d-photo-empty class="flex size-full items-center justify-center text-slate-300">@Icons.Render("package", "size-14")</span>
+                <button type="button" data-d-close class="absolute right-3 top-3 flex size-9 items-center justify-center rounded-full bg-white/90 text-slate-600 shadow-sm hover:bg-white" aria-label="Close">@Icons.Render("x", "size-4")</button>
+            </div>
+            <div class="p-6">
+                <p data-d-category class="text-xs font-semibold uppercase tracking-wider text-royal"></p>
+                <h2 id="item-dialog-name" data-d-name class="mt-1 text-lg font-bold text-slate-900"></h2>
+                <p data-d-brand class="text-sm text-slate-500"></p>
+                <dl class="mt-4 grid grid-cols-2 gap-3 text-sm">
+                    <div class="rounded-xl bg-slate-50 px-3.5 py-2.5"><dt class="text-xs text-slate-500">Condition</dt><dd data-d-condition class="mt-0.5 font-semibold"></dd></div>
+                    <div class="rounded-xl bg-slate-50 px-3.5 py-2.5"><dt class="text-xs text-slate-500">Today</dt><dd data-d-left class="mt-0.5 font-semibold"></dd></div>
+                </dl>
+                <p data-d-description class="mt-4 whitespace-pre-line text-sm leading-relaxed text-slate-600"></p>
+                <div class="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+                    <button type="button" data-d-close class="lt-btn-secondary">Close</button>
+                    <button type="button" data-d-add class="lt-btn-primary disabled:cursor-not-allowed disabled:opacity-50">@Icons.Render("plus", "size-4") <span>Add 1</span></button>
+                </div>
+            </div>
+        </dialog>
     }
 </div>
 

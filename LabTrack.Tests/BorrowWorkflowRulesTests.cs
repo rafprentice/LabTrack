@@ -1,6 +1,7 @@
 using LabTrack.Models;
 using LabTrack.Services.Accounts;
 using LabTrack.Services.Borrowing;
+using LabTrack.Services.Students;
 
 namespace LabTrack.Tests;
 
@@ -155,5 +156,82 @@ public class BorrowWorkflowRulesTests
         Assert.False(BorrowWorkflowRules.CanCancel(BorrowRequestStatus.Borrowed));
         Assert.False(BorrowWorkflowRules.CanCancel(BorrowRequestStatus.Returned));
         Assert.False(BorrowWorkflowRules.CanCancel(BorrowRequestStatus.Rejected));
+    }
+
+    // ------------------------------------------------------------------ after approval: 8:30 PM notice, 9:00 PM expiry, lab cancel
+
+    [Fact]
+    public void PickUpNotice_IsDue_FromEightThirty_UntilNine_ForApprovedOnly()
+    {
+        Assert.False(BorrowWorkflowRules.PickUpNoticeDue(BorrowRequestStatus.Approved, DueUtc, DueUtc.AddMinutes(-31), 30)); // 8:29 PM
+        Assert.True(BorrowWorkflowRules.PickUpNoticeDue(BorrowRequestStatus.Approved, DueUtc, DueUtc.AddMinutes(-30), 30));  // 8:30 PM
+        Assert.True(BorrowWorkflowRules.PickUpNoticeDue(BorrowRequestStatus.Approved, DueUtc, DueUtc.AddMinutes(-1), 30));   // 8:59 PM
+        Assert.False(BorrowWorkflowRules.PickUpNoticeDue(BorrowRequestStatus.Approved, DueUtc, DueUtc, 30));                 // 9:00 PM: it expires instead
+        Assert.False(BorrowWorkflowRules.PickUpNoticeDue(BorrowRequestStatus.Borrowed, DueUtc, DueUtc.AddMinutes(-10), 30));
+    }
+
+    [Fact]
+    public void Expires_AtNinePm_WhenStillApproved()
+    {
+        Assert.False(BorrowWorkflowRules.ShouldExpire(BorrowRequestStatus.Approved, DueUtc, DueUtc.AddSeconds(-1)));
+        Assert.True(BorrowWorkflowRules.ShouldExpire(BorrowRequestStatus.Approved, DueUtc, DueUtc));
+        Assert.True(BorrowWorkflowRules.ShouldExpire(BorrowRequestStatus.Approved, DueUtc, DueUtc.AddDays(3)));
+        Assert.False(BorrowWorkflowRules.ShouldExpire(BorrowRequestStatus.Borrowed, DueUtc, DueUtc.AddHours(1))); // picked up: overdue, not expired
+        Assert.False(BorrowWorkflowRules.ShouldExpire(BorrowRequestStatus.Pending, DueUtc, DueUtc.AddHours(1)));
+        Assert.Equal("Not picked up by 9:00 PM", BorrowWorkflowRules.ExpiredNote("9:00 PM"));
+    }
+
+    [Fact]
+    public void WhoCancelled_IsTold_ByTheNote()
+    {
+        Assert.Equal(CancelledBy.Student, BorrowWorkflowRules.WhoCancelled(null));
+        Assert.Equal(CancelledBy.Student, BorrowWorkflowRules.WhoCancelled("  "));
+        Assert.Equal(CancelledBy.Expired, BorrowWorkflowRules.WhoCancelled(BorrowWorkflowRules.ExpiredNote("9:00 PM")));
+        Assert.Equal(CancelledBy.Laboratory, BorrowWorkflowRules.WhoCancelled("The projector lamp broke."));
+        Assert.True(BorrowWorkflowRules.CanLabCancel(BorrowRequestStatus.Approved));
+        Assert.False(BorrowWorkflowRules.CanLabCancel(BorrowRequestStatus.Pending));  // pending: Reject instead
+        Assert.False(BorrowWorkflowRules.CanLabCancel(BorrowRequestStatus.Borrowed));
+    }
+
+    [Fact]
+    public void Student_SeesWhyARequestWasCancelled()
+    {
+        (string, string) Result(string? note) =>
+            StudentRules.Result(BorrowRequestStatus.Cancelled, Today, DueUtc, null, note, Today, DueUtc.AddHours(1), "9:00 PM");
+        Assert.Equal(("You cancelled it", "slate"), Result(null));
+        Assert.Equal(("Not picked up by 9:00 PM", "slate"), Result("Not picked up by 9:00 PM"));
+        Assert.Equal(("Cancelled by the lab: The lamp broke.", "rose"), Result("The lamp broke."));
+    }
+
+    // ------------------------------------------------------------------ student: edit, request again, low stock
+
+    [Fact]
+    public void Edit_OnlyPending_ForToday_BeforeNinePm()
+    {
+        var before = DueUtc.AddHours(-2);
+        Assert.True(BorrowWorkflowRules.CanEdit(BorrowRequestStatus.Pending, Today, Today, DueUtc, before));
+        Assert.False(BorrowWorkflowRules.CanEdit(BorrowRequestStatus.Pending, Today, Today, DueUtc, DueUtc));
+        Assert.False(BorrowWorkflowRules.CanEdit(BorrowRequestStatus.Pending, Today.AddDays(-1), Today, DueUtc, before));
+        Assert.False(BorrowWorkflowRules.CanEdit(BorrowRequestStatus.Approved, Today, Today, DueUtc, before)); // the lab already decided
+    }
+
+    [Fact]
+    public void RequestAgain_FromFinishedRequests()
+    {
+        Assert.True(BorrowWorkflowRules.CanRequestAgain(BorrowRequestStatus.Returned));
+        Assert.True(BorrowWorkflowRules.CanRequestAgain(BorrowRequestStatus.Rejected));
+        Assert.True(BorrowWorkflowRules.CanRequestAgain(BorrowRequestStatus.Cancelled));
+        Assert.False(BorrowWorkflowRules.CanRequestAgain(BorrowRequestStatus.Pending));
+        Assert.False(BorrowWorkflowRules.CanRequestAgain(BorrowRequestStatus.Borrowed));
+    }
+
+    [Theory]
+    [InlineData(0, false)]
+    [InlineData(1, true)]
+    [InlineData(2, true)]
+    [InlineData(3, false)]
+    public void LowStock_WarnsAtOneOrTwoLeft(int requestable, bool low)
+    {
+        Assert.Equal(low, BorrowWorkflowRules.IsLowStock(requestable));
     }
 }

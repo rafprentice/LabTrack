@@ -3,10 +3,14 @@ using LabTrack.Services.Borrowing;
 
 namespace LabTrack.ViewModels.Students;
 
-/// <summary>What the student picked: one laboratory, a purpose, and how many of each item (Qty[equipmentId] = units).</summary>
+/// <summary>
+/// What the student picked: one laboratory, a purpose, and how many of each item (Qty[equipmentId] = units).
+/// EditingId is set when the student is changing one of their pending requests instead of making a new one.
+/// </summary>
 public class RequestForm
 {
     public int LabId { get; set; }
+    public int? EditingId { get; set; }
     public string? Purpose { get; set; }
     public Dictionary<int, int> Qty { get; set; } = new();
 
@@ -23,6 +27,7 @@ public sealed record RequestableItem(
 {
     public int Max => BorrowWorkflowRules.MaxFor(Requestable);
     public bool CanRequest => Max > 0;
+    public bool IsLowStock => BorrowWorkflowRules.IsLowStock(Requestable);
 }
 
 /// <summary>/Student/Request: pick a laboratory, then items and quantities.</summary>
@@ -40,6 +45,17 @@ public class RequestCatalogViewModel
     public int? BlockingRequestId { get; set; }
     public bool IsBlocked => BlockedTitle is not null;
 
+    /// <summary>Changing a pending request: its id and BR number (the laboratory can't change).</summary>
+    public int? EditingId { get; set; }
+    public string? EditingReference { get; set; }
+    public bool IsEditing => EditingId is not null;
+
+    /// <summary>Why the request being edited can't be changed (already handled, not found). Null = it can.</summary>
+    public string? EditProblem { get; set; }
+
+    /// <summary>A note at the top, e.g. "Copied from BR-00068 …" for Request again.</summary>
+    public string? Notice { get; set; }
+
     public string ReturnTimeLabel { get; set; } = "9:00 PM";
     public DateTime NowLocal { get; set; }
     public int MaxUnitsPerItem => BorrowWorkflowRules.MaxUnitsPerItem;
@@ -55,6 +71,8 @@ public class RequestReviewViewModel
     public RequestForm Form { get; set; } = new();
     public string ReturnTimeLabel { get; set; } = "9:00 PM";
     public DateTime NowLocal { get; set; }
+    public string? EditingReference { get; set; }
+    public bool IsEditing => Form.EditingId is not null;
 }
 
 /// <summary>Dashboard: an approved request to collect today.</summary>

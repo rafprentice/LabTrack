@@ -52,7 +52,15 @@ public static class BorrowTimeline
         }
 
         if (r.CancelledAt is DateTime cancelled)
-            steps.Add(new("Cancelled", "by the borrower", LocalTime.FromUtc(cancelled), "x", "slate"));
+        {
+            var at = LocalTime.FromUtc(cancelled);
+            steps.Add(BorrowWorkflowRules.WhoCancelled(r.DecisionNote) switch
+            {
+                CancelledBy.Expired => new("Expired", $"{r.DecisionNote}, so the approval ended", at, "hourglass", "slate"),
+                CancelledBy.Laboratory => new("Approval cancelled", $"by {r.OrganizationName ?? "the Admin"} · “{r.DecisionNote}”", at, "x", "rose"),
+                _ => new("Cancelled", "by the borrower", at, "x", "slate")
+            });
+        }
 
         return steps.OrderBy(s => s.AtLocal).ToList();
     }

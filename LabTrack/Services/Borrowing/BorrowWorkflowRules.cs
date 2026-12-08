@@ -19,6 +19,15 @@ public static class BorrowWorkflowRules
     public const int PurposeMaxLength = 300;
     public const int NoteMaxLength = 300;
 
+    /// <summary>"Only 2 left today" shows at this many units or fewer.</summary>
+    public const int LowStockAt = 2;
+
+    /// <summary>Requests that expire long after their day (e.g. the first run after a holiday) are closed without a notification.</summary>
+    public static readonly TimeSpan ExpiredNoticeWindow = TimeSpan.FromHours(24);
+
+    /// <summary>Start of the note saved on a request that expired because nobody picked it up.</summary>
+    public const string ExpiredNotePrefix = "Not picked up by";
+
     /// <summary>Damaged or under-maintenance equipment can't be requested ("Needs Repair" still can).</summary>
     public static bool IsLendable(EquipmentCondition condition) =>
         condition is EquipmentCondition.Good or EquipmentCondition.NeedsRepair;
@@ -29,6 +38,9 @@ public static class BorrowWorkflowRules
     /// </summary>
     public static int Requestable(int available, int reservedToday, EquipmentCondition condition) =>
         IsLendable(condition) ? Math.Max(0, available - reservedToday) : 0;
+
+    /// <summary>1 or 2 left: worth a warning on the item.</summary>
+    public static bool IsLowStock(int requestable) => requestable > 0 && requestable <= LowStockAt;
 
     /// <summary>The most a student can pick for one item: the stock, but never more than 5.</summary>
     public static int MaxFor(int requestable) => Math.Clamp(requestable, 0, MaxUnitsPerItem);
@@ -94,4 +106,46 @@ public static class BorrowWorkflowRules
     /// <summary>The student can cancel until the items are picked up.</summary>
     public static bool CanCancel(BorrowRequestStatus status) =>
         status is BorrowRequestStatus.Pending or BorrowRequestStatus.Approved;
+
+    // ------------------------------------------------------------------ after approval
+
+    /// <summary>The laboratory can cancel an approval (e.g. the item broke) until the items are picked up.</summary>
+    public static bool CanLabCancel(BorrowRequestStatus status) => status == BorrowRequestStatus.Approved;
+
+    /// <summary>An approved request that wasn't picked up by the return time is closed (cancelled with a note).</summary>
+    public static bool ShouldExpire(BorrowRequestStatus status, DateTime dueAtUtc, DateTime nowUtc) =>
+        status == BorrowRequestStatus.Approved && nowUtc >= dueAtUtc;
+
+    /// <summary>The note saved on an expired request, e.g. "Not picked up by 9:00 PM".</summary>
+    public static string ExpiredNote(string returnTimeLabel) => $"{ExpiredNotePrefix} {returnTimeLabel}";
+
+    /// <summary>
+    /// The laboratory gets one "still not picked up" notice this many minutes before the return time (8:30 PM),
+    /// for approved requests that are still waiting.
+    /// </summary>
+    public static bool PickUpNoticeDue(BorrowRequestStatus status, DateTime dueAtUtc, DateTime nowUtc, int minutesBefore) =>
+        status == BorrowRequestStatus.Approved && nowUtc < dueAtUtc && nowUtc >= dueAtUtc.AddMinutes(-minutesBefore);
+
+    /// <summary>Who closed a cancelled request. There is no extra column: the note tells.</summary>
+    public static CancelledBy WhoCancelled(string? decisionNote) =>
+        string.IsNullOrWhiteSpace(decisionNote) ? CancelledBy.Student
+        : decisionNote.StartsWith(ExpiredNotePrefix, StringComparison.Ordinal) ? CancelledBy.Expired
+        : CancelledBy.Laboratory;
+
+    // ------------------------------------------------------------------ student: edit, request again
+
+    /// <summary>A pending request for today can be changed (items, quantities, purpose) until the return time.</summary>
+    public static bool CanEdit(BorrowRequestStatus status, DateOnly borrowDate, DateOnly today, DateTime dueAtUtc, DateTime nowUtc) =>
+        status == BorrowRequestStatus.Pending && borrowDate == today && nowUtc < dueAtUtc;
+
+    /// <summary>A finished request can be used to start a new one with the same laboratory, items and purpose.</summary>
+    public static bool CanRequestAgain(BorrowRequestStatus status) =>
+        status is BorrowRequestStatus.Returned or BorrowRequestStatus.Rejected or BorrowRequestStatus.Cancelled;
+}
+
+public enum CancelledBy
+{
+    Student,
+    Laboratory,
+    Expired
 }

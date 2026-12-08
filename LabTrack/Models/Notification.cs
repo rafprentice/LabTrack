@@ -64,5 +64,6 @@ public enum NotificationType
     RequestDecision,  // a laboratory approved or rejected a borrow request
 
     // ---- to the laboratory (its organization, or the Admin for labs without one) ----
-    NewRequest        // a student asked to borrow, or cancelled a request
+    NewRequest,       // a student asked to borrow, changed or cancelled a request
+    PickUpPending     // 8:30 PM: an approved request is still not picked up
 }

@@ -19,8 +19,10 @@ public sealed record WorkflowResult(bool Ok, string Message, int? Id = null, boo
 
 /// <summary>
 /// Making and handling borrow requests.
-/// Student: browse a laboratory, request items for today (until the return time), cancel before pick-up.
-/// Laboratory (its organization, or the Admin for labs without one): approve, reject, record the pick-up and the return.
+/// Student: browse a laboratory, request items for today (until the return time), change a pending request,
+/// request again from a past one, cancel before pick-up.
+/// Laboratory (its organization, or the Admin for labs without one): approve, reject, cancel an approval,
+/// record the pick-up and the return. Approvals nobody picks up end at the return time (BorrowNotifier).
 /// Stock: units approved for today are held for that request; units leave the shelf at pick-up and come back at return.
 /// </summary>
 public interface IBorrowingWorkflow
@@ -30,8 +32,15 @@ public interface IBorrowingWorkflow
     Task<WorkflowResult> SubmitAsync(string studentId, RequestForm form, CancellationToken ct = default);
     Task<WorkflowResult> CancelAsync(string studentId, int id, CancellationToken ct = default);
 
+    /// <summary>The form filled with one of the student's pending requests (same laboratory). Null = not theirs.</summary>
+    Task<RequestCatalogViewModel?> GetEditAsync(string studentId, int id, CancellationToken ct = default);
+
+    /// <summary>A new request filled from a past one: same laboratory, items (up to what's left today) and purpose.</summary>
+    Task<RequestCatalogViewModel?> RequestAgainAsync(string studentId, int id, CancellationToken ct = default);
+
     Task<WorkflowResult> ApproveAsync(int id, UserScope scope, CancellationToken ct = default);
     Task<WorkflowResult> RejectAsync(int id, string? note, UserScope scope, CancellationToken ct = default);
+    Task<WorkflowResult> CancelApprovalAsync(int id, string? reason, UserScope scope, CancellationToken ct = default);
     Task<WorkflowResult> PickUpAsync(int id, UserScope scope, CancellationToken ct = default);
     Task<WorkflowResult> ReturnAsync(int id, UserScope scope, CancellationToken ct = default);
 
@@ -126,6 +135,31 @@ public class BorrowingWorkflow : IBorrowingWorkflow
     public async Task<RequestCatalogViewModel> GetCatalogAsync(string studentId, int? labId, RequestForm? form = null, CancellationToken ct = default)
     {
         var today = Today;
+        var nowUtc = NowUtc;
+
+        // Changing one of the student's pending requests: the laboratory stays the same.
+        string? editProblem = null;
+        string? editingReference = null;
+        if (form?.EditingId is int editId)
+        {
+            var target = await _db.BorrowRequests.Where(r => r.Id == editId && r.BorrowerId == studentId)
+                .Select(r => new { r.Id, r.LaboratoryId, r.Status, r.BorrowDate, r.DueAtUtc })
+                .FirstOrDefaultAsync(ct);
+            if (target is null)
+            {
+                editProblem = "That request was not found.";
+            }
+            else
+            {
+                labId = target.LaboratoryId;
+                editingReference = BorrowRequest.FormatReference(target.Id);
+                if (!BorrowWorkflowRules.CanEdit(target.Status, target.BorrowDate, today, target.DueAtUtc, nowUtc))
+                    editProblem = target.Status == BorrowRequestStatus.Pending
+                        ? $"{editingReference} can't be changed anymore: requests for that day are closed."
+                        : $"{editingReference} can't be changed anymore: it is {target.Status.ToString().ToLowerInvariant()} now.";
+            }
+        }
+
         var reserved = await ReservedTodayAsync(today, null, ct);
         var labs = await LabsAsync(reserved, ct);
         var lab = labs.FirstOrDefault(l => l.Id == (labId ?? form?.LabId)) ?? labs.FirstOrDefault(l => l.Items > 0) ?? labs.FirstOrDefault();
@@ -133,15 +167,19 @@ public class BorrowingWorkflow : IBorrowingWorkflow
         var block = await BlockAsync(studentId, ct);
 
         // Keep only what belongs to this laboratory (switching labs starts a new request).
-        var kept = new RequestForm { LabId = lab?.Id ?? 0, Purpose = form?.Purpose };
+        var kept = new RequestForm { LabId = lab?.Id ?? 0, Purpose = form?.Purpose, EditingId = form?.EditingId };
         if (form is not null && lab is not null && form.LabId == lab.Id)
             foreach (var i in items)
                 if (form.QuantityOf(i.Id) > 0) kept.Qty[i.Id] = form.QuantityOf(i.Id);
 
+        var editing = editingReference is not null && lab is not null;
         return new RequestCatalogViewModel
         {
-            Labs = labs,
+            Labs = editing ? labs.Where(l => l.Id == lab!.Id).ToList() : labs,
             Lab = lab,
+            EditingId = editing ? form!.EditingId : null,
+            EditingReference = editingReference,
+            EditProblem = editProblem,
             Items = items,
             Categories = items.Select(i => i.Category).Distinct().OrderBy(c => c).ToList(),
             Form = kept,
@@ -160,6 +198,7 @@ public class BorrowingWorkflow : IBorrowingWorkflow
 
     private static List<FieldError> Check(RequestCatalogViewModel catalog, RequestForm form)
     {
+        if (catalog.EditProblem is not null) return [new("", catalog.EditProblem)];
         if (catalog.IsBlocked) return [new("", $"{catalog.BlockedTitle}. {catalog.BlockedMessage}")];
         if (catalog.Lab is null || catalog.Lab.Id != form.LabId) return [new("", "Choose a laboratory from the list.")];
 
@@ -184,7 +223,8 @@ public class BorrowingWorkflow : IBorrowingWorkflow
             Lines = catalog.Items.Where(i => form.QuantityOf(i.Id) > 0).Select(i => (i, form.QuantityOf(i.Id))).ToList(),
             Form = catalog.Form,
             ReturnTimeLabel = catalog.ReturnTimeLabel,
-            NowLocal = catalog.NowLocal
+            NowLocal = catalog.NowLocal,
+            EditingReference = catalog.EditingReference
         }, catalog, errors);
     }
 
@@ -199,6 +239,8 @@ public class BorrowingWorkflow : IBorrowingWorkflow
         var nowUtc = NowUtc;
         var today = Today;
         var lines = catalog.Items.Where(i => form.QuantityOf(i.Id) > 0).Select(i => (i.Id, i.Name, Quantity: form.QuantityOf(i.Id))).ToList();
+        if (catalog.EditingId is int editId) return await UpdateAsync(studentId, editId, catalog, lines, form.Purpose!.Trim(), ct);
+
         var request = new BorrowRequest
         {
             BorrowerId = studentId,
@@ -245,6 +287,91 @@ public class BorrowingWorkflow : IBorrowingWorkflow
             $"{await NameAsync(studentId, ct)} cancelled the request for {await ItemsTextAsync(id, ct)} from {labName}.", ct);
         return WorkflowResult.Done($"{request.ReferenceNo} was cancelled.", id);
     }
+
+    /// <summary>Saves the new items, quantities and purpose of a pending request, and tells the laboratory.</summary>
+    private async Task<WorkflowResult> UpdateAsync(string studentId, int id, RequestCatalogViewModel catalog,
+        List<(int Id, string Name, int Quantity)> lines, string purpose, CancellationToken ct)
+    {
+        var request = await _db.BorrowRequests.FirstOrDefaultAsync(r => r.Id == id && r.BorrowerId == studentId, ct);
+        if (request is null) return WorkflowResult.Missing();
+
+        var old = await _db.BorrowRequestItems.Where(i => i.BorrowRequestId == id).ToListAsync(ct);
+        var unchanged = request.Purpose == purpose && old.Count == lines.Count
+                        && old.All(o => lines.Any(l => l.Id == o.EquipmentId && l.Quantity == o.Quantity));
+        if (unchanged) return WorkflowResult.Done("Nothing changed.", id);
+
+        foreach (var item in old)
+        {
+            var match = lines.FirstOrDefault(l => l.Id == item.EquipmentId);
+            if (match.Quantity > 0) item.Quantity = match.Quantity;
+            else _db.BorrowRequestItems.Remove(item);
+        }
+        foreach (var l in lines.Where(l => old.All(o => o.EquipmentId != l.Id)))
+            _db.BorrowRequestItems.Add(new BorrowRequestItem { BorrowRequestId = id, EquipmentId = l.Id, Quantity = l.Quantity });
+
+        request.Purpose = purpose;
+        request.UpdatedAt = NowUtc;
+        await _db.SaveChangesAsync(ct);
+
+        var items = ReturnRules.DescribeItems(lines.Select(l => (l.Name, l.Quantity)).ToList());
+        await TellLabAsync(id, catalog.Lab!.Id, $"{request.ReferenceNo} was changed",
+            $"{await NameAsync(studentId, ct)} changed the request: now {items} from {catalog.Lab.Name}. Purpose: {AlertText.Fit(purpose, 120)}", ct);
+        return WorkflowResult.Done($"{request.ReferenceNo} was updated. {Capital(catalog.Lab.ManagedBy)} sees the new list.", id);
+    }
+
+    public async Task<RequestCatalogViewModel?> GetEditAsync(string studentId, int id, CancellationToken ct = default)
+    {
+        var source = await _db.BorrowRequests.Where(r => r.Id == id && r.BorrowerId == studentId)
+            .Select(r => new { r.LaboratoryId, r.Purpose, Items = r.Items.Select(i => new { i.EquipmentId, i.Quantity }).ToList() })
+            .FirstOrDefaultAsync(ct);
+        if (source is null) return null;
+
+        var form = new RequestForm { LabId = source.LaboratoryId, Purpose = source.Purpose, EditingId = id };
+        foreach (var i in source.Items) form.Qty[i.EquipmentId] = i.Quantity;
+        return await GetCatalogAsync(studentId, source.LaboratoryId, form, ct);
+    }
+
+    public async Task<RequestCatalogViewModel?> RequestAgainAsync(string studentId, int id, CancellationToken ct = default)
+    {
+        var source = await _db.BorrowRequests.Where(r => r.Id == id && r.BorrowerId == studentId)
+            .Select(r => new
+            {
+                r.LaboratoryId, r.Purpose,
+                Items = r.Items.OrderBy(i => i.Id).Select(i => new { i.EquipmentId, i.Quantity, i.Equipment!.Name }).ToList()
+            })
+            .FirstOrDefaultAsync(ct);
+        if (source is null) return null;
+
+        var reference = BorrowRequest.FormatReference(id);
+        var catalog = await GetCatalogAsync(studentId, source.LaboratoryId, null, ct);
+        if (catalog.Lab is null || catalog.Lab.Id != source.LaboratoryId)
+        {
+            catalog.Notice = $"The laboratory of {reference} is no longer in LabTrack. Choose another one.";
+            return catalog;
+        }
+
+        // Same items, but never more than what's left today (or 5).
+        var changes = new List<string>();
+        foreach (var line in source.Items)
+        {
+            var item = catalog.Items.FirstOrDefault(i => i.Id == line.EquipmentId);
+            if (item is null || !item.CanRequest)
+            {
+                changes.Add($"{line.Name} isn't available today");
+                continue;
+            }
+            var qty = Math.Min(line.Quantity, item.Max);
+            if (qty < line.Quantity) changes.Add($"{line.Name} lowered to ×{qty}");
+            catalog.Form.Qty[item.Id] = qty;
+        }
+        catalog.Form.Purpose = source.Purpose;
+        catalog.Notice = changes.Count == 0
+            ? $"Copied from {reference}. Check the items and the purpose, then review."
+            : $"Copied from {reference}. {string.Join("; ", changes)}.";
+        return catalog;
+    }
+
+    private static string Capital(string text) => text.Length == 0 ? text : char.ToUpperInvariant(text[0]) + text[1..];
 
     // ======================================================================== laboratory actions
 
@@ -344,6 +471,38 @@ public class BorrowingWorkflow : IBorrowingWorkflow
         await _alerts.NotifyAsync(NotificationType.RequestDecision, $"{request.ReferenceNo} rejected",
             who => $"{who} rejected {borrower}'s request for {items} from {labName}. Reason: {reason}", $"/BorrowRequests/Details/{id}", ct);
         return WorkflowResult.Done($"Rejected {request.ReferenceNo}. {borrower} was told why.", id);
+    }
+
+    public async Task<WorkflowResult> CancelApprovalAsync(int id, string? reason, UserScope scope, CancellationToken ct = default)
+    {
+        var (request, error, notFound) = await ManagedAsync(id, scope, ct);
+        if (notFound) return WorkflowResult.Missing();
+        if (request is null) return WorkflowResult.Fail(error!);
+        if (!BorrowWorkflowRules.CanLabCancel(request.Status))
+            return WorkflowResult.Fail("Only an approved request that hasn't been picked up can be cancelled.");
+
+        var note = AccountRules.Tidy(reason);
+        if (string.IsNullOrEmpty(note))
+            return new(false, "Give the student a reason.", Errors: [new("reason", "Give the student a reason.")]);
+        if (note.Length > BorrowWorkflowRules.NoteMaxLength)
+            return new(false, $"Use {BorrowWorkflowRules.NoteMaxLength} characters or fewer.", Errors: [new("reason", $"Use {BorrowWorkflowRules.NoteMaxLength} characters or fewer.")]);
+
+        var nowUtc = NowUtc;
+        request.Status = BorrowRequestStatus.Cancelled;
+        request.CancelledAt = nowUtc;
+        request.UpdatedAt = nowUtc;
+        request.DecisionNote = note;
+
+        var (labName, _, _) = await LabAsync(request.LaboratoryId, ct);
+        var items = await ItemsTextAsync(id, ct);
+        Tell(request, NotificationType.RequestUpdate, "Request cancelled by the lab",
+            $"{request.ReferenceNo} for {items} from {labName} was cancelled: {note}");
+        await _db.SaveChangesAsync(ct);
+
+        var borrower = await NameAsync(request.BorrowerId, ct);
+        await _alerts.NotifyAsync(NotificationType.RequestDecision, $"{request.ReferenceNo} approval cancelled",
+            who => $"{who} cancelled the approval of {borrower}'s request for {items} from {labName}. Reason: {note}", $"/BorrowRequests/Details/{id}", ct);
+        return WorkflowResult.Done($"Cancelled {request.ReferenceNo}. {borrower} was told why, and the items are free again.", id);
     }
 
     public async Task<WorkflowResult> PickUpAsync(int id, UserScope scope, CancellationToken ct = default)

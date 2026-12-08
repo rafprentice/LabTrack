@@ -138,7 +138,7 @@ public class ActivityLogService : IActivityLogService
                     Lab = r.Laboratory!.Name,
                     Units = r.Items.Sum(i => i.Quantity),
                     r.Status, r.RequestedAt, r.DecidedAt, r.ReleasedAt, r.ReturnedAt, r.CancelledAt, r.DueAtUtc,
-                    r.ReminderSentAt, r.OverdueNoticeSentAt
+                    r.ReminderSentAt, r.OverdueNoticeSentAt, r.DecisionNote
                 })
                 .ToListAsync(ct);
 
@@ -155,7 +155,21 @@ public class ActivityLogService : IActivityLogService
                 if (r.ReleasedAt is DateTime released)
                     Add(released, ActivityKind.Borrowing, "blue", r.Borrower, "picked up", units, $"from {r.Lab}", r.Id);
                 if (r.CancelledAt is DateTime cancelled)
-                    Add(cancelled, ActivityKind.Borrowing, "slate", r.Borrower, "cancelled", BorrowRequest.FormatReference(r.Id), null, r.Id);
+                {
+                    var reference = BorrowRequest.FormatReference(r.Id);
+                    switch (BorrowWorkflowRules.WhoCancelled(r.DecisionNote))
+                    {
+                        case CancelledBy.Expired:      // approved, nobody picked it up by 9:00 PM
+                            Add(cancelled, ActivityKind.Borrowing, "slate", "LabTrack", "closed", reference, $"({r.Borrower}, not picked up)", r.Id);
+                            break;
+                        case CancelledBy.Laboratory:
+                            Add(cancelled, ActivityKind.Borrowing, "rose", r.Decider ?? r.Lab, "cancelled the approval of", reference, $"({r.Borrower})", r.Id);
+                            break;
+                        default:
+                            Add(cancelled, ActivityKind.Borrowing, "slate", r.Borrower, "cancelled", reference, null, r.Id);
+                            break;
+                    }
+                }
                 if (r.ReminderSentAt is DateTime reminded)
                     Add(reminded, ActivityKind.Returns, "slate", "LabTrack", "reminded", r.Borrower, $"to return {BorrowRequest.FormatReference(r.Id)} by the deadline", r.Id);
 

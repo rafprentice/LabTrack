@@ -2,7 +2,7 @@
 
 URL: **`/BorrowRequests`** (Admin: every laboratory; Organization: only its own laboratories).
 On a request's page, whoever handles the laboratory (its Organization, or the Admin for a lab without one) can
-**Approve**, **Reject** (with a reason), **Mark as picked up** and **Mark as returned**. See [REQUEST-EQUIPMENT.md](REQUEST-EQUIPMENT.md).
+**Approve**, **Reject** (with a reason), **Cancel approval** (with a reason), **Mark as picked up** and **Mark as returned**. See [REQUEST-EQUIPMENT.md](REQUEST-EQUIPMENT.md).
 
 ## Rules
 
@@ -23,6 +23,8 @@ On a request's page, whoever handles the laboratory (its Organization, or the Ad
 | **8:00 PM** (1 hour before), if not returned | Borrower | "Please return … before 9:00 PM today" |
 | After **9:00 PM**, if not returned | Borrower and the lab's Organization | "Your borrowed items are overdue" / "BR-00012 is overdue" |
 | **Send reminder** on Returns & Overdue (at most once an hour) | Borrower (and the lab's Organization when the Admin sends it) | "Reminder: please return your borrowed items" |
+| **8:30 PM**, approved but not picked up | The lab's Organization (or the Admin) | "BR-00012 not picked up yet" |
+| **9:00 PM**, still not picked up | Borrower; the request is closed as Cancelled ("Not picked up by 9:00 PM") | "Request expired" |
 
 `BorrowReminderService` (a background service) checks every minute. Each reminder and overdue notice is sent once
 (`ReminderSentAt`, `OverdueNoticeSentAt`). Notifications are saved in the `Notifications` table; students and
@@ -31,7 +33,7 @@ organizations will see them in their portals. The Admin sees when they were sent
 Change the times in `appsettings.json`:
 
 ```json
-"Borrowing": { "ReturnTime": "21:00", "ReminderMinutesBefore": 60 }
+"Borrowing": { "ReturnTime": "21:00", "ReminderMinutesBefore": 60, "PickUpNoticeMinutesBefore": 30 }
 ```
 
 ## Data model

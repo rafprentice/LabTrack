@@ -19,6 +19,9 @@ public class BorrowingOptions
     /// <summary>How long before the deadline the reminder is sent.</summary>
     public int ReminderMinutesBefore { get; set; } = 60;
 
+    /// <summary>How long before the deadline the laboratory hears about approved requests nobody picked up yet.</summary>
+    public int PickUpNoticeMinutesBefore { get; set; } = 30;
+
     public TimeOnly ReturnTimeOfDay =>
         TimeOnly.TryParse(ReturnTime, System.Globalization.CultureInfo.InvariantCulture, out var t) ? t : new TimeOnly(21, 0);
 }

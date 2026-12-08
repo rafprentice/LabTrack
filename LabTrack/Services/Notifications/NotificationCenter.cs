@@ -146,6 +146,7 @@ public static class NotificationLinks
         NotificationType.ReminderSent => ("send", "amber"),
         NotificationType.RequestDecision => ("badge-check", "emerald"),
         NotificationType.NewRequest => ("inbox", "blue"),
+        NotificationType.PickUpPending => ("shopping-bag", "amber"),
         _ => ("bell", "slate")
     };
 }

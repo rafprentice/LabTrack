@@ -6,7 +6,8 @@
 @using LabTrack.ViewModels.Admin
 @*
     Student portal: one of the student's own requests (items, schedule, what happened).
-    Pending and Approved requests can be cancelled here until the items are picked up.
+    Pending requests for today can be edited; Pending and Approved ones cancelled until the items are picked up;
+    finished ones (returned, not approved, cancelled) can be requested again.
 *@
 @{
     Layout = "_PortalLayout";
@@ -19,6 +20,9 @@
     var nowUtc = LocalTime.ToUtc(Model.NowLocal);
     var today = DateOnly.FromDateTime(Model.NowLocal);
     string When(DateTime? utc) => utc is DateTime d ? LocalTime.FromUtc(d).ToString("MMM dd, yyyy h:mm tt", inv) : "—";
+    var cancelledBy = Model.SavedStatus == BorrowRequestStatus.Cancelled ? BorrowWorkflowRules.WhoCancelled(Model.DecisionNote) : (CancelledBy?)null;
+    var canEdit = BorrowWorkflowRules.CanEdit(Model.SavedStatus, Model.BorrowDate, today, Model.DueAtUtc, nowUtc);
+    var canAgain = BorrowWorkflowRules.CanRequestAgain(Model.SavedStatus);
     var (banner, bannerCss, bannerIcon) = Model.Status switch
     {
         BorrowStatus.Overdue => ($"Overdue by {BorrowTimeline.LateBy(nowUtc - Model.DueAtUtc)}. Please return the items to {Model.LaboratoryName} now. They were due by {dueLocal.ToString("h:mm tt", inv)} on {dueLocal.ToString("MMM dd", inv)}.",
@@ -28,6 +32,10 @@
         BorrowStatus.Approved when Model.BorrowDate == today && nowUtc < Model.DueAtUtc => ($"Approved. Pick the items up at {Model.LaboratoryLocation ?? Model.LaboratoryName} today and return them by {dueLocal.ToString("h:mm tt", inv)}.",
                                   "border-blue-100 bg-blue-50 text-royal", "check-circle"),
         BorrowStatus.Pending => ($"Waiting for {Model.OrganizationName ?? "the Admin"} to approve your request. You'll get a notification when they decide.", "border-blue-100 bg-blue-50 text-royal", "hourglass"),
+        BorrowStatus.Cancelled when cancelledBy == CancelledBy.Expired =>
+            ($"This request expired: nobody picked the items up by {dueLocal.ToString("h:mm tt", inv)}, so the approval ended.", "border-slate-200 bg-slate-50 text-slate-700", "hourglass"),
+        BorrowStatus.Cancelled when cancelledBy == CancelledBy.Laboratory =>
+            ($"{Model.OrganizationName ?? "The Admin"} cancelled this request: {Model.DecisionNote}", "border-rose-200 bg-rose-50 text-rose-700", "x-circle"),
         _ => ((string?)null, "", "")
     };
 }
@@ -90,7 +98,7 @@
             <section class="lt-card p-6">
                 <h2 class="text-base font-bold text-slate-900">Purpose</h2>
                 <p class="mt-2 whitespace-pre-line text-sm text-slate-700">@Model.Purpose</p>
-                @if (!string.IsNullOrWhiteSpace(Model.DecisionNote))
+                @if (!string.IsNullOrWhiteSpace(Model.DecisionNote) && cancelledBy != CancelledBy.Expired)
                 {
                     <div class="mt-4 rounded-xl bg-slate-50 px-4 py-3 text-sm text-slate-600">
                         <p class="text-xs font-semibold uppercase tracking-wider text-slate-400">Note from the laboratory</p>
@@ -131,12 +139,27 @@
                 <p class="mt-1 flex items-center gap-2 text-sm text-slate-600">@Icons.Render("building", "size-4 text-slate-400") Managed by @(Model.OrganizationName ?? "the Admin")</p>
             </section>
 
+            @if (canAgain)
+            {
+                <section class="lt-card p-6">
+                    <h2 class="text-xs font-semibold uppercase tracking-wider text-slate-400">Need these again?</h2>
+                    <p class="mt-2 text-sm text-slate-600">Start a new request for today with the same laboratory, items and purpose. You can change anything before sending.</p>
+                    <a asp-action="Catalog" asp-route-again="@Model.Id" class="lt-btn-primary mt-4 w-full">@Icons.Render("repeat", "size-4") Request again</a>
+                </section>
+            }
+
             @if (BorrowWorkflowRules.CanCancel(Model.SavedStatus))
             {
                 <section class="lt-card p-6">
                     <h2 class="text-xs font-semibold uppercase tracking-wider text-slate-400">Change of plans?</h2>
-                    <p class="mt-2 text-sm text-slate-600">You can cancel this request until you pick the items up.</p>
-                    <details class="group mt-4">
+                    <p class="mt-2 text-sm text-slate-600">
+                        @(canEdit ? "Change the items or the purpose while the lab hasn't decided yet, or cancel until you pick the items up." : "You can cancel this request until you pick the items up.")
+                    </p>
+                    @if (canEdit)
+                    {
+                        <a asp-action="EditRequest" asp-route-id="@Model.Id" class="lt-btn-secondary mt-4 w-full">@Icons.Render("pencil", "size-4") Edit request</a>
+                    }
+                    <details class="group @(canEdit ? "mt-2" : "mt-4")">
                         <summary class="flex cursor-pointer list-none items-center justify-center gap-2 rounded-xl border border-rose-200 bg-white px-4 py-2.5 text-sm font-semibold text-rose-600 transition-colors hover:bg-rose-50 [&::-webkit-details-marker]:hidden">
                             @Icons.Render("x-circle", "size-4") <span class="group-open:hidden">Cancel request</span><span class="hidden group-open:inline">Keep my request</span>
                         </summary>

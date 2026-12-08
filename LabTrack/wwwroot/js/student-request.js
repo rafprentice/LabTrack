@@ -1,6 +1,7 @@
 // LabTrack: Request Equipment (Student portal)
 // + / - buttons (0 to the item's limit), search and category filter, the live "Your request" summary,
-// the purpose counter, a bottom bar on small screens, and a warning before switching laboratory with items picked.
+// the purpose counter, a bottom bar on small screens, the item details pop-up, and a warning before switching
+// laboratory with items picked.
 // The page also works without this file: the number boxes and the form post normally.
 (function () {
     "use strict";
@@ -136,6 +137,68 @@
             if (!window.confirm("One request is for one laboratory. Switch laboratory and clear the items you picked?")) e.preventDefault();
         });
     });
+
+    // ---------- item details pop-up ----------
+    var dialog = document.querySelector("[data-item-dialog]");
+    var openCard = null;
+    var tones = { emerald: "text-emerald-700", amber: "text-amber-700", rose: "text-rose-600" };
+
+    function setText(selector, text) {
+        var el = dialog.querySelector(selector);
+        el.textContent = text || "";
+        el.classList.toggle("hidden", !text);
+    }
+
+    function openDetails(card) {
+        openCard = card;
+        var photo = dialog.querySelector("[data-d-photo]");
+        var src = card.getAttribute("data-photo");
+        photo.classList.toggle("hidden", !src);
+        dialog.querySelector("[data-d-photo-empty]").classList.toggle("hidden", !!src);
+        if (src) photo.src = src; else photo.removeAttribute("src");
+
+        setText("[data-d-category]", card.getAttribute("data-category"));
+        setText("[data-d-name]", card.getAttribute("data-name"));
+        setText("[data-d-brand]", card.getAttribute("data-brand"));
+        setText("[data-d-description]", card.getAttribute("data-description") || "No description yet.");
+
+        var condition = dialog.querySelector("[data-d-condition]");
+        condition.textContent = card.getAttribute("data-condition");
+        condition.className = "mt-0.5 font-semibold " + (tones[card.getAttribute("data-condition-tone")] || "text-slate-800");
+        var left = dialog.querySelector("[data-d-left]");
+        left.textContent = card.getAttribute("data-left");
+        left.className = "mt-0.5 font-semibold " + (card.getAttribute("data-left-tone") || "text-slate-800");
+
+        // "Add 1" only when the item can be picked here (not blocked, something left)
+        var input = card.querySelector("[data-qty]");
+        var add = dialog.querySelector("[data-d-add]");
+        add.classList.toggle("hidden", !input);
+        if (input) {
+            var v = parseInt(input.value, 10) || 0;
+            var max = parseInt(input.getAttribute("data-max"), 10) || 0;
+            add.disabled = v >= max;
+            add.lastElementChild.textContent = v >= max ? (max === 1 ? "Already picked" : "All " + max + " picked") : v > 0 ? "Add 1 more (" + v + " picked)" : "Add 1";
+        }
+        if (typeof dialog.showModal === "function") dialog.showModal(); else dialog.setAttribute("open", "");
+    }
+
+    if (dialog) {
+        document.querySelectorAll("[data-details]").forEach(function (button) {
+            button.addEventListener("click", function () { openDetails(button.closest("[data-item]")); });
+        });
+        dialog.querySelectorAll("[data-d-close]").forEach(function (button) {
+            button.addEventListener("click", function () { dialog.close(); });
+        });
+        dialog.addEventListener("click", function (e) { if (e.target === dialog) dialog.close(); }); // click outside
+        dialog.querySelector("[data-d-add]").addEventListener("click", function () {
+            var input = openCard && openCard.querySelector("[data-qty]");
+            if (!input) return;
+            input.value = String((parseInt(input.value, 10) || 0) + 1);
+            clamp(input);
+            refresh();
+            dialog.close();
+        });
+    }
 
     // ---------- bottom bar (phones/tablets): hide it once the Review button itself is on screen ----------
     var bar = form.querySelector("[data-mobile-bar]");

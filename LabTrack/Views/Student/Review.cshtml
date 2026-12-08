@@ -1,7 +1,7 @@
 @model LabTrack.ViewModels.Students.RequestReviewViewModel
 @using System.Globalization
 @using LabTrack.Helpers
-@* Request Equipment, step 2: check everything, then send (or go back and change it). *@
+@* Request Equipment, step 2: check everything, then send (or go back and change it). Also confirms changes to a pending request. *@
 @{
     Layout = "_PortalLayout";
     ViewData["Title"] = "Review request";
@@ -19,8 +19,16 @@
     <section class="lt-card flex flex-col gap-5 p-6 lg:flex-row lg:items-center lg:justify-between">
         <div>
             <p class="text-xs font-semibold uppercase tracking-wider text-royal">Request Equipment</p>
-            <h1 class="mt-1 text-2xl font-bold tracking-tight text-slate-900">Review your request</h1>
-            <p class="mt-1 text-sm text-slate-500">Nothing is sent yet. Check the items and the purpose, then press <span class="font-semibold text-slate-700">Send request</span>.</p>
+            @if (Model.IsEditing)
+            {
+                <h1 class="mt-1 text-2xl font-bold tracking-tight text-slate-900">Review your changes to <span class="font-mono">@Model.EditingReference</span></h1>
+                <p class="mt-1 text-sm text-slate-500">Nothing is saved yet. Check the items and the purpose, then press <span class="font-semibold text-slate-700">Save changes</span>.</p>
+            }
+            else
+            {
+                <h1 class="mt-1 text-2xl font-bold tracking-tight text-slate-900">Review your request</h1>
+                <p class="mt-1 text-sm text-slate-500">Nothing is sent yet. Check the items and the purpose, then press <span class="font-semibold text-slate-700">Send request</span>.</p>
+            }
         </div>
         <ol class="flex shrink-0 flex-wrap items-center gap-2 whitespace-nowrap text-xs font-semibold lg:flex-nowrap" aria-label="Steps">
             <li class="flex items-center gap-2 rounded-full bg-emerald-50 px-3 py-1.5 text-emerald-700">@Icons.Render("check-circle", "size-4") Choose items</li>
@@ -33,6 +41,10 @@
 
     <form method="post" asp-action="Submit" data-submit-once class="space-y-6">
         <input type="hidden" name="LabId" value="@lab.Id" />
+        @if (Model.IsEditing)
+        {
+            <input type="hidden" name="EditingId" value="@Model.Form.EditingId" />
+        }
         <input type="hidden" name="Purpose" value="@Model.Form.Purpose" />
         @foreach (var (item, qty) in Model.Lines)
         {
@@ -88,15 +100,15 @@
                 <section class="rounded-2xl border border-blue-100 bg-blue-50 p-5 text-sm text-royal">
                     <p class="font-semibold">What happens next</p>
                     <ol class="mt-2 list-decimal space-y-1 pl-5 text-xs leading-relaxed">
-                        <li>@approver approves or declines your request. You get a notification either way.</li>
+                        <li>@approver @(Model.IsEditing ? "sees the new list and" : "") approves or declines your request. You get a notification either way.</li>
                         <li>Once approved, pick the items up at @(lab.Location ?? lab.Name).</li>
                         <li>Return everything by @Model.ReturnTimeLabel today. You can cancel any time before pick-up.</li>
                     </ol>
                 </section>
 
                 <div class="flex flex-col gap-2">
-                    <button type="submit" class="lt-btn-primary w-full justify-center py-3" data-busy-text="Sending…">
-                        @Icons.Render("send", "size-4") <span>Send request</span>
+                    <button type="submit" class="lt-btn-primary w-full justify-center py-3" data-busy-text="@(Model.IsEditing ? "Saving…" : "Sending…")">
+                        @Icons.Render(Model.IsEditing ? "check-circle" : "send", "size-4") <span>@(Model.IsEditing ? "Save changes" : "Send request")</span>
                     </button>
                     <button type="submit" formaction="@Url.Action("Edit")" formnovalidate class="lt-btn-secondary w-full justify-center">
                         @Icons.Render("arrow-left", "size-4") <span>Back to edit</span>

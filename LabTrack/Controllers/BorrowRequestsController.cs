@@ -60,6 +60,11 @@ public class BorrowRequestsController : Controller
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> Reject(int id, string? note, CancellationToken ct) => Done(id, await _workflow.RejectAsync(id, note, Scope, ct));
 
+    // Approved, not picked up yet (e.g. the item broke): the student sees the reason
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> CancelApproval(int id, string? reason, CancellationToken ct) => Done(id, await _workflow.CancelApprovalAsync(id, reason, Scope, ct));
+
     [HttpPost]
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> PickUp(int id, CancellationToken ct) => Done(id, await _workflow.PickUpAsync(id, Scope, ct));

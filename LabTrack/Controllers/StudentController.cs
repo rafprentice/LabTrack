@@ -9,7 +9,8 @@ namespace LabTrack.Controllers;
 
 /// <summary>
 /// The Student portal: the dashboard, Request Equipment (pick a laboratory, items and quantities, review, send),
-/// My Requests and each request's details (with Cancel until pick-up). A student only ever sees their own requests.
+/// My Requests and each request's details (Edit while pending, Cancel until pick-up, Request again when finished).
+/// A student only ever sees their own requests.
 /// </summary>
 [Authorize(Roles = "Student")]
 public class StudentController : Controller
@@ -63,11 +64,26 @@ public class StudentController : Controller
 
     // ------------------------------------------------------------ Request Equipment
 
-    // GET /Student/Request?lab=2
+    // GET /Student/Request?lab=2      GET /Student/Request?again=12  (Request again: same lab, items and purpose as BR-00012)
     [HttpGet("Student/Request")]
-    public async Task<IActionResult> Catalog(int? lab, CancellationToken ct)
+    public async Task<IActionResult> Catalog(int? lab, int? again, CancellationToken ct)
     {
+        if (again is int sourceId)
+        {
+            var copy = await _workflow.RequestAgainAsync(UserId, sourceId, ct);
+            return copy is null ? NotFound() : View("Request", copy);
+        }
         return View("Request", await _workflow.GetCatalogAsync(UserId, lab, null, ct));
+    }
+
+    // GET /Student/Requests/12/Edit   (a pending request: items, quantities and purpose; same laboratory)
+    [HttpGet("Student/Requests/{id:int}/Edit")]
+    public async Task<IActionResult> EditRequest(int id, CancellationToken ct)
+    {
+        var model = await _workflow.GetEditAsync(UserId, id, ct);
+        if (model is null) return NotFound();
+        if (model.EditProblem is not null) return BackToRequest(id, model.EditProblem);
+        return View("Request", model);
     }
 
     // POST /Student/Request/Review   ("Review request")
@@ -78,6 +94,7 @@ public class StudentController : Controller
         ModelState.Clear(); // the workflow checks everything
         var (review, catalog, errors) = await _workflow.ReviewAsync(UserId, form, ct);
         if (review is not null) return View("Review", review);
+        if (catalog.EditProblem is not null && form.EditingId is int editId) return BackToRequest(editId, catalog.EditProblem);
 
         foreach (var e in errors) ModelState.AddModelError(e.Field, e.Message);
         return View("Request", catalog);
@@ -107,8 +124,17 @@ public class StudentController : Controller
 
         // Something changed since the review (stock, time, an overdue item): show the catalog with the reason.
         var catalog = await _workflow.GetCatalogAsync(UserId, form.LabId, form, ct);
+        if (catalog.EditProblem is not null && form.EditingId is int editId) return BackToRequest(editId, catalog.EditProblem);
         foreach (var e in result.Errors ?? [new(string.Empty, result.Message)]) ModelState.AddModelError(e.Field, e.Message);
         return View("Request", catalog);
+    }
+
+    /// <summary>The request can't be changed (the lab already handled it, or it's too late): back to its page with the reason.</summary>
+    private IActionResult BackToRequest(int id, string message)
+    {
+        TempData["Flash"] = message;
+        TempData["FlashType"] = "warning";
+        return RedirectToAction(nameof(Details), new { id });
     }
 
     private void Flash(WorkflowResult result)

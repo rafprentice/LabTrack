@@ -187,7 +187,12 @@ public static class StudentRules
             ($"Late by {BorrowTimeline.LateBy(returnedAtUtc!.Value - dueAtUtc)}", "amber"),
         BorrowRequestStatus.Returned => ("On time", "emerald"),
         BorrowRequestStatus.Rejected => (string.IsNullOrWhiteSpace(decisionNote) ? "No reason given" : decisionNote.Trim(), "slate"),
-        _ => ("You cancelled it", "slate")
+        _ => BorrowWorkflowRules.WhoCancelled(decisionNote) switch
+        {
+            CancelledBy.Expired => (decisionNote!.Trim(), "slate"),                      // "Not picked up by 9:00 PM"
+            CancelledBy.Laboratory => ($"Cancelled by the lab: {decisionNote!.Trim()}", "rose"),
+            _ => ("You cancelled it", "slate")
+        }
     };
 
     public static bool InTab(StudentRequestTab tab, BorrowRequestStatus status) => tab switch

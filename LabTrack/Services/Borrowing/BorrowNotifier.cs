@@ -5,10 +5,13 @@ using Microsoft.Extensions.Options;
 
 namespace LabTrack.Services.Borrowing;
 
-/// <summary>Creates the return reminders and overdue notices.</summary>
+/// <summary>
+/// The once-a-minute borrowing check: return reminders (8:00 PM), overdue notices (after 9:00 PM),
+/// the laboratory's "not picked up yet" notice (8:30 PM), and closing approved requests nobody picked up (9:00 PM).
+/// </summary>
 public interface IBorrowNotifier
 {
-    /// <summary>Sends whatever is due right now. Returns how many notifications were created.</summary>
+    /// <summary>Does whatever is due right now. Returns how many notifications were created.</summary>
     Task<int> SendDueNotificationsAsync(CancellationToken ct = default);
 }
 
@@ -48,9 +51,31 @@ public class BorrowNotifier : IBorrowNotifier
                      && r.DueAtUtc < nowUtc)
             .ToListAsync(ct);
 
-        if (reminders.Count == 0 && overdue.Count == 0) return 0;
+        // ---------- 3. Laboratory: approved for today, still not picked up (8:30 PM) ----------
+        var pickUpWindowEnd = nowUtc.AddMinutes(_options.PickUpNoticeMinutesBefore);
+        var waiting = await _db.BorrowRequests
+            .Where(r => r.Status == BorrowRequestStatus.Approved && r.DueAtUtc > nowUtc && r.DueAtUtc <= pickUpWindowEnd)
+            .ToListAsync(ct);
+        if (waiting.Count > 0)
+        {
+            // Once per request: skip the ones the laboratory already heard about.
+            var waitingIds = waiting.Select(r => (int?)r.Id).ToList();
+            var told = await _db.Notifications
+                .Where(n => n.Type == NotificationType.PickUpPending && waitingIds.Contains(n.BorrowRequestId))
+                .Select(n => n.BorrowRequestId)
+                .Distinct()
+                .ToListAsync(ct);
+            waiting = waiting.Where(r => !told.Contains(r.Id)).ToList();
+        }
 
-        var ids = reminders.Concat(overdue).Select(r => r.Id).Distinct().ToList();
+        // ---------- 4. Approved but not picked up by 9:00 PM: close it ----------
+        var expired = await _db.BorrowRequests
+            .Where(r => r.Status == BorrowRequestStatus.Approved && r.DueAtUtc <= nowUtc)
+            .ToListAsync(ct);
+
+        if (reminders.Count == 0 && overdue.Count == 0 && waiting.Count == 0 && expired.Count == 0) return 0;
+
+        var ids = reminders.Concat(overdue).Concat(waiting).Concat(expired).Select(r => r.Id).Distinct().ToList();
         var summaries = await DescribeAsync(ids, ct);
 
         foreach (var r in reminders)
@@ -104,8 +129,62 @@ public class BorrowNotifier : IBorrowNotifier
             r.OverdueNoticeSentAt = nowUtc;
         }
 
+        List<string>? admins = null;
+        foreach (var r in waiting)
+        {
+            if (!BorrowWorkflowRules.PickUpNoticeDue(r.Status, r.DueAtUtc, nowUtc, _options.PickUpNoticeMinutesBefore)) continue;
+            var s = summaries[r.Id];
+
+            // The lab's organization, or every Admin for a laboratory without one
+            List<string> to = !string.IsNullOrEmpty(s.OrganizationId) ? [s.OrganizationId!] : admins ??= await AdminIdsAsync(ct);
+            foreach (var userId in to)
+            {
+                _db.Notifications.Add(new Notification
+                {
+                    UserId = userId,
+                    Type = NotificationType.PickUpPending,
+                    Title = $"{r.ReferenceNo} not picked up yet",
+                    Message = $"{s.Borrower} hasn't picked up {s.Items} from {s.Laboratory}. The approval ends at {returnLabel} if nobody comes.",
+                    BorrowRequestId = r.Id,
+                    CreatedAt = nowUtc
+                });
+                created++;
+            }
+        }
+
+        foreach (var r in expired)
+        {
+            if (!BorrowWorkflowRules.ShouldExpire(r.Status, r.DueAtUtc, nowUtc)) continue;
+            var s = summaries[r.Id];
+
+            r.Status = BorrowRequestStatus.Cancelled;
+            r.CancelledAt = nowUtc;
+            r.UpdatedAt = nowUtc;
+            r.DecisionNote = BorrowWorkflowRules.ExpiredNote(returnLabel);
+
+            // An old one (e.g. the app was off over a holiday) closes quietly.
+            if (nowUtc - r.DueAtUtc > BorrowWorkflowRules.ExpiredNoticeWindow) continue;
+            _db.Notifications.Add(new Notification
+            {
+                UserId = r.BorrowerId,
+                Type = NotificationType.RequestUpdate,
+                Title = "Request expired",
+                Message = $"{r.ReferenceNo} for {s.Items} from {s.Laboratory} wasn't picked up by {returnLabel}, so it was closed. You can request again tomorrow.",
+                BorrowRequestId = r.Id,
+                CreatedAt = nowUtc
+            });
+            created++;
+        }
+
         await _db.SaveChangesAsync(ct);
         return created;
+    }
+
+    private async Task<List<string>> AdminIdsAsync(CancellationToken ct)
+    {
+        var roleId = await _db.Roles.Where(r => r.Name == DbSeeder.AdminRole).Select(r => r.Id).FirstOrDefaultAsync(ct);
+        if (roleId is null) return [];
+        return await _db.UserRoles.Where(ur => ur.RoleId == roleId).Select(ur => ur.UserId).ToListAsync(ct);
     }
 
     private sealed record Summary(string Items, string Laboratory, string? OrganizationId, string Borrower);

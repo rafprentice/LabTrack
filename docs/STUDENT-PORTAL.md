@@ -27,7 +27,7 @@ The top search box searches **My Requests** (BR number, laboratory, equipment or
 
 `/Student/Requests`: every request, newest first, 10 per page, with tabs **All**, **Active** (pending, approved, borrowed), **Returned**, and **Not approved & cancelled**, plus search.
 
-Each request opens its own page (`/Student/Requests/12`): a banner saying what to do (wait for approval, pick up today, return by 9:00 PM, overdue), the equipment, the purpose, the laboratory's note, the laboratory and who manages it, the schedule, and **What happened** step by step (requested, approved, picked up, reminder, overdue, returned). Pending and approved requests have **Cancel request** until the items are picked up.
+Each request opens its own page (`/Student/Requests/12`): a banner saying what to do (wait for approval, pick up today, return by 9:00 PM, overdue), the equipment, the purpose, the laboratory's note, the laboratory and who manages it, the schedule, and **What happened** step by step (requested, approved, picked up, reminder, overdue, returned). Pending requests have **Edit request**; pending and approved ones have **Cancel request** until the items are picked up; finished ones have **Request again** (also **Again** in the list). An expired approval or one the lab cancelled says why.
 
 ![Student request](screenshots/student-request.png)
 
@@ -40,7 +40,7 @@ Another student's request returns 404, and the Admin / laboratory pages are clos
 
 ## Request Equipment
 
-Pick a laboratory, up to 5 of each item, say what it's for, review, and send. Each laboratory approves its own requests and records pick-ups and returns. See [REQUEST-EQUIPMENT.md](REQUEST-EQUIPMENT.md).
+Pick a laboratory, up to 5 of each item (with a details pop-up for each), say what it's for, review, and send. Each laboratory approves its own requests and records pick-ups and returns. Approvals nobody picks up end at 9:00 PM. See [REQUEST-EQUIPMENT.md](REQUEST-EQUIPMENT.md).
 
 ## Data
 

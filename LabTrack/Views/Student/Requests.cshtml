@@ -103,7 +103,11 @@
                                     <span class="inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-semibold @badge"><span class="size-1.5 rounded-full @dot"></span>@r.Status</span>
                                     <p class="mt-1 text-xs @StudentRules.ToneText(r.ResultTone)">@r.ResultText</p>
                                 </td>
-                                <td class="py-3.5 pl-4 pr-6 text-right">
+                                <td class="whitespace-nowrap py-3.5 pl-4 pr-6 text-right">
+                                    @if (r.Status is LabTrack.ViewModels.Admin.BorrowStatus.Returned or LabTrack.ViewModels.Admin.BorrowStatus.Rejected or LabTrack.ViewModels.Admin.BorrowStatus.Cancelled)
+                                    {
+                                        <a asp-action="Catalog" asp-route-again="@r.Id" class="mr-1 inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-royal hover:bg-blue-50" title="Request the same items again">@Icons.Render("repeat", "size-3.5") Again</a>
+                                    }
                                     <a asp-action="Details" asp-route-id="@r.Id" class="inline-flex rounded-lg bg-slate-100 px-3.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-200">View</a>
                                 </td>
                             </tr>
