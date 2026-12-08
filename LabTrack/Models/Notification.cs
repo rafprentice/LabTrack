@@ -60,5 +60,9 @@ public enum NotificationType
     AccountChange,    // an account was approved, rejected, deactivated, reactivated or edited, or its password reset
     EquipmentChange,  // equipment added, edited or deleted
     LaboratoryChange, // laboratory added, edited or deleted
-    ReminderSent      // a laboratory sent an overdue borrower a reminder
+    ReminderSent,     // a laboratory sent an overdue borrower a reminder
+    RequestDecision,  // a laboratory approved or rejected a borrow request
+
+    // ---- to the laboratory (its organization, or the Admin for labs without one) ----
+    NewRequest        // a student asked to borrow, or cancelled a request
 }

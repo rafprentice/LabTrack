@@ -1,7 +1,8 @@
 # Borrow Requests module
 
-URL: **`/BorrowRequests`** (Admin: every laboratory; Organization: only its own laboratories). Read-only for now:
-each laboratory's Organization will approve, release and receive returns on its own pages (next module).
+URL: **`/BorrowRequests`** (Admin: every laboratory; Organization: only its own laboratories).
+On a request's page, whoever handles the laboratory (its Organization, or the Admin for a lab without one) can
+**Approve**, **Reject** (with a reason), **Mark as picked up** and **Mark as returned**. See [REQUEST-EQUIPMENT.md](REQUEST-EQUIPMENT.md).
 
 ## Rules
 
@@ -11,7 +12,8 @@ each laboratory's Organization will approve, release and receive returns on its 
 | Same-day borrowing, return by **9:00 PM** Philippine time | `BorrowRules.DueAtUtc`, `BorrowingOptions.ReturnTime` |
 | A borrowed request becomes **Overdue** after 9:00 PM (not stored, calculated) | `BorrowRules.DisplayStatus` |
 | Status flow: Pending → Approved → Borrowed → Returned; Pending → Rejected; Pending/Approved → Cancelled | `BorrowRules.CanChange` |
-| Stock goes down when items are picked up and back up when they are returned | borrowing module (lab pages) |
+| Stock goes down when items are picked up and back up when they are returned | `BorrowingWorkflow.PickUpAsync` / `ReturnAsync` |
+| Approving holds units for today: other students see fewer "left today" | `BorrowWorkflowRules.Requestable` |
 
 ## Notifications
 

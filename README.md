@@ -176,5 +176,6 @@ More details: docs/BORROW-REQUESTS.md
 | Reports & Analytics | [docs/REPORTS.md](docs/REPORTS.md) |
 | Notifications & Settings | [docs/NOTIFICATIONS-SETTINGS.md](docs/NOTIFICATIONS-SETTINGS.md) |
 | Student Portal | [docs/STUDENT-PORTAL.md](docs/STUDENT-PORTAL.md) |
+| Request Equipment & lab actions | [docs/REQUEST-EQUIPMENT.md](docs/REQUEST-EQUIPMENT.md) |
 
 ![Returns & Overdue](docs/screenshots/returns-overdue.png)

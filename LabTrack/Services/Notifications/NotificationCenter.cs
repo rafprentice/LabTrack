@@ -144,6 +144,8 @@ public static class NotificationLinks
         NotificationType.EquipmentChange => ("package", "blue"),
         NotificationType.LaboratoryChange => ("building", "blue"),
         NotificationType.ReminderSent => ("send", "amber"),
+        NotificationType.RequestDecision => ("badge-check", "emerald"),
+        NotificationType.NewRequest => ("inbox", "blue"),
         _ => ("bell", "slate")
     };
 }

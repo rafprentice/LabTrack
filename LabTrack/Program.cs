@@ -69,6 +69,9 @@ builder.Services.AddScoped<IAccountSettingsService, AccountSettingsService>();
 // ---------- Student portal (dashboard, my requests) ----------
 builder.Services.AddScoped<IStudentPortalService, StudentPortalService>();
 
+// ---------- Request Equipment (students) and the laboratory's Approve / Reject / Picked up / Returned ----------
+builder.Services.AddScoped<IBorrowingWorkflow, BorrowingWorkflow>();
+
 var app = builder.Build();
 
 // ---------- Create/upgrade the database, then add roles + default admin ----------

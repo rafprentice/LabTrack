@@ -1,0 +1,112 @@
+@model LabTrack.ViewModels.Students.RequestReviewViewModel
+@using System.Globalization
+@using LabTrack.Helpers
+@* Request Equipment, step 2: check everything, then send (or go back and change it). *@
+@{
+    Layout = "_PortalLayout";
+    ViewData["Title"] = "Review request";
+    ViewData["ActiveNav"] = "RequestEquipment";
+
+    var inv = CultureInfo.InvariantCulture;
+    var today = DateOnly.FromDateTime(Model.NowLocal);
+    var lab = Model.Lab;
+    // "the Admin" at the start of a sentence.
+    var approver = lab.ManagedBy.Length > 0 ? char.ToUpperInvariant(lab.ManagedBy[0]) + lab.ManagedBy[1..] : lab.ManagedBy;
+}
+
+<div class="mx-auto max-w-[1000px] space-y-6">
+
+    <section class="lt-card flex flex-col gap-5 p-6 lg:flex-row lg:items-center lg:justify-between">
+        <div>
+            <p class="text-xs font-semibold uppercase tracking-wider text-royal">Request Equipment</p>
+            <h1 class="mt-1 text-2xl font-bold tracking-tight text-slate-900">Review your request</h1>
+            <p class="mt-1 text-sm text-slate-500">Nothing is sent yet. Check the items and the purpose, then press <span class="font-semibold text-slate-700">Send request</span>.</p>
+        </div>
+        <ol class="flex shrink-0 flex-wrap items-center gap-2 whitespace-nowrap text-xs font-semibold lg:flex-nowrap" aria-label="Steps">
+            <li class="flex items-center gap-2 rounded-full bg-emerald-50 px-3 py-1.5 text-emerald-700">@Icons.Render("check-circle", "size-4") Choose items</li>
+            <li class="text-slate-300" aria-hidden="true">@Icons.Render("arrow-right", "size-4")</li>
+            <li class="flex items-center gap-2 rounded-full bg-royal px-3 py-1.5 text-white"><span class="flex size-5 items-center justify-center rounded-full bg-white/20">2</span>Review</li>
+            <li class="text-slate-300" aria-hidden="true">@Icons.Render("arrow-right", "size-4")</li>
+            <li class="flex items-center gap-2 rounded-full bg-slate-100 px-3 py-1.5 text-slate-500"><span class="flex size-5 items-center justify-center rounded-full bg-white">3</span>Lab approves</li>
+        </ol>
+    </section>
+
+    <form method="post" asp-action="Submit" data-submit-once class="space-y-6">
+        <input type="hidden" name="LabId" value="@lab.Id" />
+        <input type="hidden" name="Purpose" value="@Model.Form.Purpose" />
+        @foreach (var (item, qty) in Model.Lines)
+        {
+            <input type="hidden" name="Qty[@item.Id]" value="@qty" />
+        }
+
+        <div class="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_20rem] lg:items-start">
+            <section class="lt-card overflow-hidden">
+                <div class="flex items-start justify-between gap-3 p-6 pb-4">
+                    <div>
+                        <h2 class="text-base font-bold text-slate-900">Equipment</h2>
+                        <p class="text-xs text-slate-500">@Model.Lines.Count @(Model.Lines.Count == 1 ? "item" : "items") · @Model.TotalUnits @(Model.TotalUnits == 1 ? "unit" : "units")</p>
+                    </div>
+                </div>
+                <ul class="divide-y divide-slate-100 border-t border-slate-100">
+                    @foreach (var (item, qty) in Model.Lines)
+                    {
+                        <li class="flex items-center gap-4 px-6 py-3.5">
+                            @if (!string.IsNullOrEmpty(item.PhotoPath))
+                            {
+                                <img src="@item.PhotoPath" alt="" class="size-12 shrink-0 rounded-xl border border-slate-100 object-cover" />
+                            }
+                            else
+                            {
+                                <span class="flex size-12 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-royal">@Icons.Render("package", "size-5")</span>
+                            }
+                            <div class="min-w-0 flex-1">
+                                <p class="font-semibold text-slate-900">@item.Name</p>
+                                <p class="text-xs text-slate-400">@(item.BrandModel is null ? item.Category : $"{item.BrandModel} · {item.Category}")</p>
+                            </div>
+                            <span class="rounded-lg bg-slate-100 px-3 py-1 text-sm font-bold text-slate-700">×@qty</span>
+                        </li>
+                    }
+                </ul>
+                <div class="border-t border-slate-100 p-6">
+                    <h3 class="text-xs font-semibold uppercase tracking-wider text-slate-400">Purpose</h3>
+                    <p class="mt-1 whitespace-pre-line text-sm text-slate-700">@Model.Form.Purpose</p>
+                </div>
+            </section>
+
+            <aside class="space-y-6">
+                <section class="lt-card p-6">
+                    <h2 class="text-xs font-semibold uppercase tracking-wider text-slate-400">Laboratory</h2>
+                    <p class="mt-3 font-semibold text-slate-900">@lab.Name <span class="ml-1 rounded-md bg-slate-100 px-1.5 py-0.5 font-mono text-[11px] text-slate-600">@lab.Code</span></p>
+                    <p class="mt-2 flex items-center gap-2 text-sm text-slate-600">@Icons.Render("map-pin", "size-4 text-slate-400") @(lab.Location ?? "Ask the laboratory for the room")</p>
+                    <p class="mt-1 flex items-center gap-2 text-sm text-slate-600">@Icons.Render("building", "size-4 text-slate-400") Approved by @lab.ManagedBy</p>
+                    <dl class="mt-4 space-y-2 border-t border-slate-100 pt-4 text-sm">
+                        <div class="flex justify-between gap-3"><dt class="text-slate-500">Borrow date</dt><dd class="font-semibold text-slate-800">Today, @today.ToString("MMM dd", inv)</dd></div>
+                        <div class="flex justify-between gap-3"><dt class="text-slate-500">Return by</dt><dd class="font-semibold text-slate-800">@Model.ReturnTimeLabel today</dd></div>
+                    </dl>
+                </section>
+
+                <section class="rounded-2xl border border-blue-100 bg-blue-50 p-5 text-sm text-royal">
+                    <p class="font-semibold">What happens next</p>
+                    <ol class="mt-2 list-decimal space-y-1 pl-5 text-xs leading-relaxed">
+                        <li>@approver approves or declines your request. You get a notification either way.</li>
+                        <li>Once approved, pick the items up at @(lab.Location ?? lab.Name).</li>
+                        <li>Return everything by @Model.ReturnTimeLabel today. You can cancel any time before pick-up.</li>
+                    </ol>
+                </section>
+
+                <div class="flex flex-col gap-2">
+                    <button type="submit" class="lt-btn-primary w-full justify-center py-3" data-busy-text="Sending…">
+                        @Icons.Render("send", "size-4") <span>Send request</span>
+                    </button>
+                    <button type="submit" formaction="@Url.Action("Edit")" formnovalidate class="lt-btn-secondary w-full justify-center">
+                        @Icons.Render("arrow-left", "size-4") <span>Back to edit</span>
+                    </button>
+                </div>
+            </aside>
+        </div>
+    </form>
+</div>
+
+@section Scripts {
+    <script src="~/js/inventory.js" asp-append-version="true"></script>
+}

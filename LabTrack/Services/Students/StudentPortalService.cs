@@ -29,13 +29,16 @@ public class StudentPortalService : IStudentPortalService
     private readonly TimeProvider _clock;
     private readonly BorrowingOptions _options;
     private readonly INotificationCenter _notifications;
+    private readonly IBorrowingWorkflow _workflow;
 
-    public StudentPortalService(ApplicationDbContext db, TimeProvider clock, IOptions<BorrowingOptions> options, INotificationCenter notifications)
+    public StudentPortalService(ApplicationDbContext db, TimeProvider clock, IOptions<BorrowingOptions> options, INotificationCenter notifications,
+                                IBorrowingWorkflow workflow)
     {
         _db = db;
         _clock = clock;
         _options = options.Value;
         _notifications = notifications;
+        _workflow = workflow;
     }
 
     private sealed record Fact(
@@ -113,7 +116,10 @@ public class StudentPortalService : IStudentPortalService
                     f.ReleasedAt is DateTime r ? LocalTime.FromUtc(r) : null, f.DueAtUtc, nowUtc > f.DueAtUtc))
                 .ToList(),
             Pending = facts.Count(f => f.Status == BorrowRequestStatus.Pending),
-            ReadyToPickUp = facts.Count(f => f.Status == BorrowRequestStatus.Approved && f.BorrowDate == today),
+            PickUps = await _workflow.ReadyToPickUpAsync(userId, ct),
+            RequestBlockedReason = facts.Any(f => BorrowRules.IsOverdue(f.Status, f.DueAtUtc, nowUtc))
+                ? "Return your overdue items first"
+                : !BorrowWorkflowRules.IsOpen(nowLocal, returnTime) ? "Requests reopen tomorrow" : null,
             TermLabel = AcademicCalendar.Label(ay, term).Split(" (")[0],
             TermRequests = inTerm.Count,
             TermUnits = inTerm.Where(f => f.Status is BorrowRequestStatus.Borrowed or BorrowRequestStatus.Returned).Sum(f => f.Units),

@@ -6,7 +6,7 @@
     Pages can set:
       ViewData["Title"]                 page title
       ViewData["ActiveNav"]             "Dashboard", "Equipment", "BorrowRequests", "Returns", "Users", "Reports", "Settings",
-                                        students: "StudentDashboard", "MyRequests"
+                                        students: "StudentDashboard", "RequestEquipment", "MyRequests"
       ViewData["UserDisplayName"]       optional; otherwise the logged-in user's name is used
     The bell (unread count + dropdown) is the NotificationBell view component.
 *@
@@ -39,6 +39,7 @@
         ? new[]
         {
             (Key: "StudentDashboard", Label: "Dashboard",        Icon: "dashboard", Controller: "Student",        Action: "Index"),
+            (Key: "RequestEquipment", Label: "Request Equipment", Icon: "plus-circle", Controller: "Student",      Action: "Catalog"),
             (Key: "MyRequests",     Label: "My Requests",        Icon: "clipboard", Controller: "Student",        Action: "Requests"),
         }
         : new[]

@@ -123,6 +123,15 @@ public sealed record FollowUpEntry(DateTime SentAtUtc, string? SenderName);
 public class BorrowRequestDetailsViewModel
 {
     public int Id { get; set; }
+
+    /// <summary>
+    /// The logged-in user handles this laboratory (its organization, or the Admin for a lab without one),
+    /// so the page shows Approve / Reject / Picked up / Returned.
+    /// </summary>
+    public bool CanManage { get; set; }
+
+    /// <summary>Who manages the laboratory (null = the Admin).</summary>
+    public string? LaboratoryOrganizationId { get; set; }
     public string ReferenceNo => BorrowRequest.FormatReference(Id);
 
     public string BorrowerName { get; set; } = string.Empty;

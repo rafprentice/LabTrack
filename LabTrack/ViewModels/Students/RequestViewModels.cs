@@ -1,0 +1,65 @@
+using LabTrack.Models;
+using LabTrack.Services.Borrowing;
+
+namespace LabTrack.ViewModels.Students;
+
+/// <summary>What the student picked: one laboratory, a purpose, and how many of each item (Qty[equipmentId] = units).</summary>
+public class RequestForm
+{
+    public int LabId { get; set; }
+    public string? Purpose { get; set; }
+    public Dictionary<int, int> Qty { get; set; } = new();
+
+    public int QuantityOf(int equipmentId) => Qty.TryGetValue(equipmentId, out var q) ? q : 0;
+}
+
+/// <summary>A laboratory to borrow from.</summary>
+public sealed record LabChoice(int Id, string Name, string Code, string? Location, string ManagedBy, int Items, int Requestable);
+
+/// <summary>One piece of equipment in the catalog, with what can still be requested today.</summary>
+public sealed record RequestableItem(
+    int Id, string Name, string Category, string? BrandModel, string? PhotoPath, string? Description,
+    EquipmentCondition Condition, int Requestable)
+{
+    public int Max => BorrowWorkflowRules.MaxFor(Requestable);
+    public bool CanRequest => Max > 0;
+}
+
+/// <summary>/Student/Request: pick a laboratory, then items and quantities.</summary>
+public class RequestCatalogViewModel
+{
+    public IReadOnlyList<LabChoice> Labs { get; set; } = [];
+    public LabChoice? Lab { get; set; }
+    public IReadOnlyList<RequestableItem> Items { get; set; } = [];
+    public IReadOnlyList<string> Categories { get; set; } = [];
+    public RequestForm Form { get; set; } = new();
+
+    /// <summary>Why the student can't send a request right now (overdue items, after 9:00 PM). Null = they can.</summary>
+    public string? BlockedTitle { get; set; }
+    public string? BlockedMessage { get; set; }
+    public int? BlockingRequestId { get; set; }
+    public bool IsBlocked => BlockedTitle is not null;
+
+    public string ReturnTimeLabel { get; set; } = "9:00 PM";
+    public DateTime NowLocal { get; set; }
+    public int MaxUnitsPerItem => BorrowWorkflowRules.MaxUnitsPerItem;
+    public int MaxItemsPerRequest => BorrowWorkflowRules.MaxItemsPerRequest;
+}
+
+/// <summary>/Student/Request/Review: the summary before sending.</summary>
+public class RequestReviewViewModel
+{
+    public LabChoice Lab { get; set; } = null!;
+    public IReadOnlyList<(RequestableItem Item, int Quantity)> Lines { get; set; } = [];
+    public int TotalUnits => Lines.Sum(l => l.Quantity);
+    public RequestForm Form { get; set; } = new();
+    public string ReturnTimeLabel { get; set; } = "9:00 PM";
+    public DateTime NowLocal { get; set; }
+}
+
+/// <summary>Dashboard: an approved request to collect today.</summary>
+public sealed record PickUpCard(int Id, string Laboratory, string? Location, string ManagedBy, IReadOnlyList<(string Name, int Quantity)> Items,
+                                DateTime ApprovedLocal, DateTime DueAtUtc)
+{
+    public string ReferenceNo => BorrowRequest.FormatReference(Id);
+}

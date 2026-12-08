@@ -13,7 +13,7 @@ using Microsoft.Extensions.Options;
 
 namespace LabTrack.Services.Borrowing;
 
-/// <summary>Read-only views of borrow requests (Admin: all labs; Organization: its own labs).</summary>
+/// <summary>Lists and details of borrow requests (Admin: all labs; Organization: its own labs). Changes go through <see cref="BorrowingWorkflow"/>.</summary>
 public interface IBorrowRequestService
 {
     Task<BorrowRequestIndexViewModel> GetIndexAsync(BorrowRequestQuery query, UserScope scope, CancellationToken ct = default);
@@ -152,8 +152,13 @@ public class BorrowRequestService : IBorrowRequestService
 
     // ---------------------------------------------------------------- details
 
-    public Task<BorrowRequestDetailsViewModel?> GetDetailsAsync(int id, UserScope scope, CancellationToken ct = default) =>
-        DetailsAsync(RequestsFor(scope), id, ct);
+    public async Task<BorrowRequestDetailsViewModel?> GetDetailsAsync(int id, UserScope scope, CancellationToken ct = default)
+    {
+        var details = await DetailsAsync(RequestsFor(scope), id, ct);
+        if (details is not null)
+            details.CanManage = BorrowWorkflowRules.CanManage(details.LaboratoryOrganizationId, scope.UserId, scope.IsAdmin);
+        return details;
+    }
 
     public Task<BorrowRequestDetailsViewModel?> GetDetailsForBorrowerAsync(int id, string borrowerId, CancellationToken ct = default) =>
         DetailsAsync(_db.BorrowRequests.Where(r => r.BorrowerId == borrowerId), id, ct);
@@ -173,6 +178,7 @@ public class BorrowRequestService : IBorrowRequestService
                 LaboratoryName = r.Laboratory!.Name,
                 LaboratoryCode = r.Laboratory.Code,
                 LaboratoryLocation = r.Laboratory.Location,
+                LaboratoryOrganizationId = r.Laboratory.OrganizationId,
                 OrganizationName = r.Laboratory.Organization == null
                     ? null
                     : (r.Laboratory.Organization.DisplayName != "" ? r.Laboratory.Organization.DisplayName : r.Laboratory.Organization.Email),

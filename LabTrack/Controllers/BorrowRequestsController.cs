@@ -8,20 +8,22 @@ using Microsoft.AspNetCore.Mvc;
 namespace LabTrack.Controllers;
 
 /// <summary>
-/// Borrow requests, read-only for now.
-/// Admin: every laboratory (monitoring). Organization: only its own laboratories.
-/// Approving, releasing and returning will be added on the laboratory (Organization) pages.
+/// Borrow requests. Admin: every laboratory. Organization: only its own laboratories.
+/// Whoever handles a laboratory (its organization, or the Admin when it has none) approves or rejects requests
+/// and records the pick-up and the return on the request's page.
 /// </summary>
 [Authorize(Roles = "Admin,Organization")]
 public class BorrowRequestsController : Controller
 {
     private readonly IBorrowRequestService _requests;
     private readonly TimeProvider _clock;
+    private readonly IBorrowingWorkflow _workflow;
 
-    public BorrowRequestsController(IBorrowRequestService requests, TimeProvider clock)
+    public BorrowRequestsController(IBorrowRequestService requests, TimeProvider clock, IBorrowingWorkflow workflow)
     {
         _requests = requests;
         _clock = clock;
+        _workflow = workflow;
     }
 
     private UserScope Scope => UserScope.From(User);
@@ -46,5 +48,31 @@ public class BorrowRequestsController : Controller
         var bytes = await _requests.ExportCsvAsync(query, Scope, ct);
         var date = LocalTime.Now(_clock).ToString("yyyy-MM-dd");
         return File(bytes, "text/csv", $"labtrack-borrow-requests-{date}.csv");
+    }
+
+    // ------------------------------------------------------------ laboratory actions (POST, from the request's page)
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> Approve(int id, CancellationToken ct) => Done(id, await _workflow.ApproveAsync(id, Scope, ct));
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> Reject(int id, string? note, CancellationToken ct) => Done(id, await _workflow.RejectAsync(id, note, Scope, ct));
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> PickUp(int id, CancellationToken ct) => Done(id, await _workflow.PickUpAsync(id, Scope, ct));
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> Return(int id, CancellationToken ct) => Done(id, await _workflow.ReturnAsync(id, Scope, ct));
+
+    private IActionResult Done(int id, WorkflowResult result)
+    {
+        if (result.NotFound) return NotFound();
+        TempData["Flash"] = result.Message;
+        TempData["FlashType"] = result.Ok ? "success" : "warning";
+        return RedirectToAction(nameof(Details), new { id });
     }
 }

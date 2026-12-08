@@ -1,0 +1,271 @@
+@model LabTrack.ViewModels.Students.RequestCatalogViewModel
+@using System.Globalization
+@using LabTrack.Helpers
+@using LabTrack.Models
+@using LabTrack.Services.Inventory
+@*
+    Request Equipment, step 1: pick a laboratory, then items and how many (up to 5 each), and the purpose.
+    Works without JavaScript; wwwroot/js/student-request.js adds the + / - buttons, search, filters and the live summary.
+*@
+@{
+    Layout = "_PortalLayout";
+    ViewData["Title"] = "Request Equipment";
+    ViewData["ActiveNav"] = "RequestEquipment";
+
+    var inv = CultureInfo.InvariantCulture;
+    var lab = Model.Lab;
+    var today = DateOnly.FromDateTime(Model.NowLocal);
+    var blocked = Model.IsBlocked;
+    var pickedCount = Model.Items.Count(i => Model.Form.QuantityOf(i.Id) > 0);
+    var formErrors = ViewData.ModelState.Where(m => m.Value?.Errors.Count > 0).SelectMany(m => m.Value!.Errors.Select(e => (Key: m.Key, e.ErrorMessage))).ToList();
+    string? ErrorFor(string key) => formErrors.Where(e => e.Key == key).Select(e => e.ErrorMessage).FirstOrDefault();
+    // Phones and tablets: a bar at the bottom with the count and a shortcut to the summary.
+    var showBar = lab is not null && !blocked && Model.Items.Any(i => i.CanRequest);
+}
+
+<div class="mx-auto max-w-[1400px] space-y-6 @(showBar ? "pb-20 xl:pb-0" : "")">
+
+    @* ==================== HEADER ==================== *@
+    <section class="lt-card flex flex-col gap-5 p-6 lg:flex-row lg:items-center lg:justify-between">
+        <div>
+            <p class="text-xs font-semibold uppercase tracking-wider text-royal">Borrow for today · @today.ToString("dddd, MMM d", inv)</p>
+            <h1 class="mt-1 text-2xl font-bold tracking-tight text-slate-900">Request Equipment</h1>
+            <p class="mt-1 max-w-2xl text-sm text-slate-500">Choose a laboratory, pick what you need (up to @Model.MaxUnitsPerItem of each item), and tell the lab what it's for. Everything goes back by <span class="font-semibold text-slate-700">@Model.ReturnTimeLabel today</span>.</p>
+        </div>
+        <ol class="flex shrink-0 flex-wrap items-center gap-2 whitespace-nowrap text-xs font-semibold lg:flex-nowrap" aria-label="Steps">
+            <li class="flex items-center gap-2 rounded-full bg-royal px-3 py-1.5 text-white"><span class="flex size-5 items-center justify-center rounded-full bg-white/20">1</span>Choose items</li>
+            <li class="text-slate-300" aria-hidden="true">@Icons.Render("arrow-right", "size-4")</li>
+            <li class="flex items-center gap-2 rounded-full bg-slate-100 px-3 py-1.5 text-slate-500"><span class="flex size-5 items-center justify-center rounded-full bg-white">2</span>Review</li>
+            <li class="text-slate-300" aria-hidden="true">@Icons.Render("arrow-right", "size-4")</li>
+            <li class="flex items-center gap-2 rounded-full bg-slate-100 px-3 py-1.5 text-slate-500"><span class="flex size-5 items-center justify-center rounded-full bg-white">3</span>Lab approves</li>
+        </ol>
+    </section>
+
+    @if (blocked)
+    {
+        var overdue = Model.BlockingRequestId is not null;
+        <section class="flex flex-col gap-4 rounded-2xl border p-5 sm:flex-row sm:items-center @(overdue ? "border-rose-200 bg-rose-50 text-rose-800" : "border-blue-100 bg-blue-50 text-royal")" role="alert">
+            <span class="flex size-10 shrink-0 items-center justify-center rounded-xl @(overdue ? "bg-rose-600" : "bg-royal") text-white">@Icons.Render(overdue ? "alert-triangle" : "clock", "size-5")</span>
+            <div class="min-w-0 flex-1">
+                <p class="font-bold">@Model.BlockedTitle</p>
+                <p class="mt-0.5 text-sm">@Model.BlockedMessage You can still look around.</p>
+            </div>
+            @if (overdue)
+            {
+                <a asp-action="Details" asp-route-id="@Model.BlockingRequestId" class="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-rose-600 px-4 py-2 text-sm font-semibold text-white hover:bg-rose-700">See what to return @Icons.Render("arrow-right", "size-4")</a>
+            }
+        </section>
+    }
+
+    @* ==================== LABORATORIES ==================== *@
+    <section aria-labelledby="labs-title">
+        <h2 id="labs-title" class="mb-3 text-sm font-bold text-slate-900">1. Choose a laboratory <span class="font-normal text-slate-500">· one laboratory per request</span></h2>
+        @if (Model.Labs.Count == 0)
+        {
+            <div class="lt-card px-6 py-12 text-center">
+                <p class="text-sm font-semibold text-slate-700">No laboratories yet</p>
+                <p class="mt-1 text-xs text-slate-500">The Admin hasn't added any laboratory.</p>
+            </div>
+        }
+        else
+        {
+            <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                @foreach (var l in Model.Labs)
+                {
+                    var active = lab?.Id == l.Id;
+                    <a href="@Url.Action("Catalog", new { lab = l.Id })" data-lab-link="@l.Id" aria-current="@(active ? "true" : null)"
+                       class="group flex items-start gap-3 rounded-2xl border p-4 transition-colors @(active ? "border-royal bg-blue-50/60 ring-2 ring-blue-100" : "border-slate-200 bg-white hover:border-blue-200 hover:bg-blue-50/30")">
+                        <span class="flex size-10 shrink-0 items-center justify-center rounded-xl @(active ? "bg-royal text-white" : "bg-blue-50 text-royal")">@Icons.Render("building", "size-5")</span>
+                        <span class="min-w-0 flex-1">
+                            <span class="flex items-center gap-1.5">
+                                <span class="truncate text-sm font-bold text-slate-900">@l.Name</span>
+                                <span class="shrink-0 rounded-md bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] text-slate-600">@l.Code</span>
+                            </span>
+                            <span class="mt-0.5 block truncate text-xs text-slate-500">@(l.Location ?? "Room not set") · @l.ManagedBy</span>
+                            <span class="mt-1.5 block text-xs font-semibold @(l.Requestable > 0 ? "text-emerald-700" : "text-slate-400")">
+                                @(l.Items == 0 ? "No equipment yet" : l.Requestable == 0 ? "Nothing left to borrow today" : $"{l.Requestable} {(l.Requestable == 1 ? "unit" : "units")} to borrow today")
+                            </span>
+                        </span>
+                    </a>
+                }
+            </div>
+        }
+    </section>
+
+    @if (lab is not null)
+    {
+        <form method="post" asp-action="Review" data-request-form data-submit-once novalidate
+              class="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_23rem] xl:items-start">
+            <input type="hidden" name="LabId" value="@lab.Id" />
+
+            @* ==================== EQUIPMENT ==================== *@
+            <section class="lt-card overflow-hidden" aria-labelledby="items-title">
+                <div class="flex flex-col gap-3 p-5 pb-4 2xl:flex-row 2xl:items-center 2xl:justify-between">
+                    <div>
+                        <h2 id="items-title" class="text-sm font-bold text-slate-900">2. Pick items from @lab.Name</h2>
+                        <p class="text-xs text-slate-500">@Model.Items.Count @(Model.Items.Count == 1 ? "item" : "items") · numbers show what's left to borrow today</p>
+                    </div>
+                    <div class="flex flex-col gap-2 sm:flex-row">
+                        <label class="relative block sm:flex-1 2xl:flex-none">
+                            <span class="sr-only">Search equipment</span>
+                            <span class="pointer-events-none absolute inset-y-0 left-3 flex items-center text-slate-400">@Icons.Render("search", "size-4")</span>
+                            <input type="search" data-filter-search placeholder="Search equipment" class="lt-input py-2 pl-9 2xl:w-56" autocomplete="off" />
+                        </label>
+                        <select data-filter-category class="lt-input py-2 sm:w-48" aria-label="Category">
+                            <option value="">All categories</option>
+                            @foreach (var c in Model.Categories)
+                            {
+                                <option value="@c">@c</option>
+                            }
+                        </select>
+                    </div>
+                </div>
+
+                @if (Model.Items.Count == 0)
+                {
+                    <div class="border-t border-slate-100 px-6 py-14 text-center">
+                        <span class="mx-auto flex size-12 items-center justify-center rounded-full bg-blue-50 text-royal">@Icons.Render("package", "size-6")</span>
+                        <p class="mt-3 text-sm font-semibold text-slate-700">No equipment in this laboratory yet</p>
+                        <p class="mt-1 text-xs text-slate-500">Choose another laboratory above.</p>
+                    </div>
+                }
+                else
+                {
+                    <div class="grid grid-cols-1 gap-4 border-t border-slate-100 p-5 md:grid-cols-2 2xl:grid-cols-3" data-item-grid>
+                        @foreach (var i in Model.Items)
+                        {
+                            var qty = Model.Form.QuantityOf(i.Id);
+                            var error = ErrorFor($"Qty[{i.Id}]");
+                            var lendable = i.Condition is EquipmentCondition.Good or EquipmentCondition.NeedsRepair;
+                            <article data-item data-has-error="@(error is not null ? "true" : null)" data-name="@i.Name" data-category="@i.Category" data-search="@($"{i.Name} {i.Category} {i.BrandModel}".ToLowerInvariant())"
+                                     class="flex flex-col overflow-hidden rounded-2xl border transition-shadow @(error is not null ? "border-rose-300 ring-2 ring-rose-100" : qty > 0 ? "border-royal ring-2 ring-blue-100" : "border-slate-200")">
+                                <div class="relative h-24 bg-slate-50 sm:h-32">
+                                    @if (!string.IsNullOrEmpty(i.PhotoPath))
+                                    {
+                                        <img src="@i.PhotoPath" alt="" class="size-full object-cover" loading="lazy" />
+                                    }
+                                    else
+                                    {
+                                        <span class="flex size-full items-center justify-center text-slate-300">@Icons.Render("package", "size-10")</span>
+                                    }
+                                    <span class="absolute left-3 top-3 rounded-full bg-white/90 px-2 py-0.5 text-[11px] font-semibold text-slate-600 shadow-sm">@i.Category</span>
+                                    @if (i.Condition != EquipmentCondition.Good)
+                                    {
+                                        <span class="absolute right-3 top-3 rounded-full px-2 py-0.5 text-[11px] font-semibold shadow-sm @(lendable ? "bg-amber-100 text-amber-800" : "bg-rose-100 text-rose-700")">@EquipmentRules.Label(i.Condition)</span>
+                                    }
+                                </div>
+                                <div class="flex flex-1 flex-col p-4">
+                                    <h3 class="text-sm font-bold text-slate-900">@i.Name</h3>
+                                    @if (i.BrandModel is not null)
+                                    {
+                                        <p class="text-xs text-slate-400">@i.BrandModel</p>
+                                    }
+                                    @if (!string.IsNullOrWhiteSpace(i.Description))
+                                    {
+                                        <p class="mt-1.5 line-clamp-2 text-xs text-slate-500">@i.Description</p>
+                                    }
+                                    <div class="mt-auto flex items-center justify-between gap-3 pt-4">
+                                        <p class="text-xs font-semibold @(i.CanRequest ? "text-emerald-700" : "text-slate-400")">
+                                            @(!lendable ? "Can't be borrowed" : i.Requestable == 0 ? "None left today" : $"{i.Requestable} left today")
+                                        </p>
+                                        @if (i.CanRequest && !blocked)
+                                        {
+                                            <div class="flex items-center rounded-xl border border-slate-200 bg-white" data-stepper>
+                                                <button type="button" data-step="-1" class="flex size-9 items-center justify-center rounded-l-xl text-slate-500 hover:bg-slate-50 disabled:opacity-40" aria-label="One less @i.Name">@Icons.Render("minus", "size-4")</button>
+                                                <input type="number" name="Qty[@i.Id]" id="qty-@i.Id" value="@qty" min="0" max="@i.Max" step="1" inputmode="numeric"
+                                                       data-qty data-name="@i.Name" data-max="@i.Max"
+                                                       class="h-9 w-12 border-x border-slate-200 text-center text-sm font-bold text-slate-900 [appearance:textfield] focus:outline-none focus:ring-2 focus:ring-blue-100 [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+                                                       aria-label="How many @i.Name (0 to @i.Max)" />
+                                                <button type="button" data-step="1" class="flex size-9 items-center justify-center rounded-r-xl text-royal hover:bg-blue-50 disabled:opacity-40" aria-label="One more @i.Name">@Icons.Render("plus", "size-4")</button>
+                                            </div>
+                                        }
+                                    </div>
+                                    @if (i.CanRequest && !blocked && i.Max < Model.MaxUnitsPerItem)
+                                    {
+                                        <p class="mt-1.5 text-right text-[11px] text-slate-400">You can take up to @i.Max</p>
+                                    }
+                                    @if (error is not null)
+                                    {
+                                        <p class="mt-2 text-xs font-medium text-rose-600">@error</p>
+                                    }
+                                </div>
+                            </article>
+                        }
+                    </div>
+                    <p class="hidden border-t border-slate-100 px-6 py-10 text-center text-sm text-slate-500" data-filter-empty>No equipment matches. Try another word or category.</p>
+                }
+            </section>
+
+            @* ==================== SUMMARY ==================== *@
+            <aside id="request-summary" class="lt-card scroll-mt-24 p-5 xl:sticky xl:top-24" aria-labelledby="summary-title">
+                <h2 id="summary-title" class="text-sm font-bold text-slate-900">3. Your request</h2>
+                <p class="text-xs text-slate-500">@lab.Name · approved by @lab.ManagedBy</p>
+
+                @{ var general = formErrors.Where(e => e.Key == "").Select(e => e.ErrorMessage).ToList(); }
+                @if (general.Count > 0)
+                {
+                    <div class="mt-4 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-medium text-rose-700" role="alert">
+                        @foreach (var g in general) { <p>@g</p> }
+                    </div>
+                }
+
+                <ul class="mt-4 space-y-2" data-summary-list>
+                    @foreach (var i in Model.Items.Where(i => Model.Form.QuantityOf(i.Id) > 0))
+                    {
+                        <li class="flex items-center justify-between gap-2 rounded-xl bg-slate-50 px-3 py-2 text-sm">
+                            <span class="truncate text-slate-700">@i.Name</span>
+                            <span class="shrink-0 font-bold text-slate-900">×@Model.Form.QuantityOf(i.Id)</span>
+                        </li>
+                    }
+                </ul>
+                <p class="mt-4 rounded-xl border border-dashed border-slate-200 px-3 py-4 text-center text-xs text-slate-500 @(pickedCount > 0 ? "hidden" : "")" data-summary-empty>
+                    Nothing picked yet. Use <span class="font-semibold text-royal">+</span> on an item to add it.
+                </p>
+                <p class="mt-3 flex items-center justify-between text-xs text-slate-500">
+                    <span data-summary-count>@pickedCount of @Model.MaxItemsPerRequest items</span>
+                    <span class="font-semibold text-slate-700" data-summary-units>@Model.Items.Sum(i => Math.Max(0, Model.Form.QuantityOf(i.Id))) units</span>
+                </p>
+
+                <div class="mt-5">
+                    <label for="Purpose" class="lt-label">What are the items for?</label>
+                    <textarea id="Purpose" name="Purpose" rows="3" maxlength="300" data-purpose
+                              class="lt-input resize-none @(ErrorFor("Purpose") is not null ? "border-rose-300" : "")"
+                              placeholder="e.g. Physics 101 lab activity, Section 2B" @(blocked ? "disabled" : "")>@Model.Form.Purpose</textarea>
+                    <div class="mt-1 flex items-center justify-between text-[11px]">
+                        <span class="font-medium text-rose-600">@ErrorFor("Purpose")</span>
+                        <span class="text-slate-400"><span data-purpose-count>@(Model.Form.Purpose?.Length ?? 0)</span>/300</span>
+                    </div>
+                </div>
+
+                <dl class="mt-4 space-y-1.5 rounded-xl bg-blue-50/70 px-3.5 py-3 text-xs">
+                    <div class="flex justify-between gap-3"><dt class="text-slate-500">Borrow date</dt><dd class="font-semibold text-slate-800">Today, @today.ToString("MMM dd", inv)</dd></div>
+                    <div class="flex justify-between gap-3"><dt class="text-slate-500">Return by</dt><dd class="font-semibold text-slate-800">@Model.ReturnTimeLabel today</dd></div>
+                    <div class="flex justify-between gap-3"><dt class="text-slate-500">Pick up at</dt><dd class="truncate font-semibold text-slate-800">@(lab.Location ?? lab.Name)</dd></div>
+                </dl>
+
+                <button type="submit" class="lt-btn-primary mt-5 w-full justify-center py-3" data-review @(blocked || Model.Items.Count == 0 ? "disabled" : "") data-busy-text="Checking…">
+                    @Icons.Render("clipboard", "size-4") <span>Review request</span>
+                </button>
+                <p class="mt-2 text-center text-[11px] text-slate-400">You'll see a summary before anything is sent.</p>
+            </aside>
+
+            @if (showBar)
+            {
+                <div class="fixed inset-x-0 bottom-0 z-30 border-t border-slate-200 bg-white/95 px-4 py-3 shadow-[0_-4px_16px_rgba(15,23,42,0.06)] backdrop-blur lg:left-64 xl:hidden" data-mobile-bar>
+                    <div class="mx-auto flex max-w-3xl items-center justify-between gap-3">
+                        <p class="text-sm">
+                            <span class="font-bold text-slate-900" data-bar-items>@pickedCount @(pickedCount == 1 ? "item" : "items")</span>
+                            <span class="text-slate-500" data-bar-units>· @Model.Items.Sum(i => Math.Max(0, Model.Form.QuantityOf(i.Id))) units</span>
+                        </p>
+                        <a href="#request-summary" class="lt-btn-primary">Continue @Icons.Render("arrow-right", "size-4")</a>
+                    </div>
+                </div>
+            }
+        </form>
+    }
+</div>
+
+@section Scripts {
+    <script src="~/js/inventory.js" asp-append-version="true"></script>
+    <script src="~/js/student-request.js" asp-append-version="true"></script>
+}

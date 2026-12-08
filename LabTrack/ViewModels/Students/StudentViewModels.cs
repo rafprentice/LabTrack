@@ -39,7 +39,13 @@ public class StudentDashboardViewModel
     public int UnitsOut => OutNow.Sum(l => l.Units);
 
     public int Pending { get; set; }
-    public int ReadyToPickUp { get; set; }
+    public int ReadyToPickUp => PickUps.Count;
+
+    /// <summary>Approved for today, not picked up yet (before the return time).</summary>
+    public IReadOnlyList<PickUpCard> PickUps { get; set; } = [];
+
+    /// <summary>Why "Request Equipment" is closed right now (overdue items, after 9:00 PM). Null = open.</summary>
+    public string? RequestBlockedReason { get; set; }
 
     /// <summary>This semester (by borrow date).</summary>
     public string TermLabel { get; set; } = string.Empty;

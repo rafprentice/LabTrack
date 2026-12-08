@@ -16,9 +16,11 @@
     var dueToday = Model.OutNow.Where(l => !l.IsOverdue).ToList();
     var nextDue = dueToday.Select(l => (DateTime?)l.DueAtUtc).FirstOrDefault();
     var profile = new[] { Model.Course, Model.YearLevel, Model.StudentId is null ? null : $"ID {Model.StudentId}" }.Where(x => !string.IsNullOrEmpty(x));
+    // UTC timestamps for the live countdowns (student-dashboard.js).
+    string Iso(DateTime utc) => utc.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", inv);
 }
 
-<div class="mx-auto max-w-[1400px] space-y-6">
+<div class="mx-auto max-w-[1400px] space-y-6" data-server-now="@Iso(Model.NowUtc)">
 
     @* ==================== HEADER ==================== *@
     <section class="lt-card flex flex-col gap-5 p-6 md:flex-row md:items-center md:justify-between">
@@ -27,11 +29,25 @@
             <h1 class="mt-1 text-2xl font-bold tracking-tight text-slate-900">@DisplayFormat.Greeting(now), @Model.FirstName!</h1>
             <p class="mt-1 text-sm text-slate-500">@string.Join(" · ", profile)</p>
         </div>
-        <div class="flex flex-wrap items-center gap-2 self-start md:self-auto">
-            <span class="inline-flex items-center gap-2 rounded-xl border border-blue-100 bg-blue-50 px-3.5 py-2 text-sm font-semibold text-royal">
-                @Icons.Render("clock", "size-4") Return by @Model.ReturnTimeLabel, same day
-            </span>
-            <a asp-action="Requests" class="lt-btn-secondary">@Icons.Render("clipboard", "size-4") My Requests</a>
+        @* The main action of the page. Still a link when requests are closed: the page explains why and shows what's available. *@
+        <div class="flex shrink-0 flex-col gap-2 md:items-end">
+            <div class="flex flex-wrap items-center gap-2">
+                <a asp-action="Catalog"
+                   class="inline-flex flex-1 items-center justify-center gap-2.5 rounded-2xl bg-royal px-6 py-3.5 text-base font-bold text-white shadow-lg shadow-blue-600/25 transition-colors hover:bg-royal-dark focus:outline-none focus:ring-4 focus:ring-blue-200 sm:flex-none">
+                    @Icons.Render("plus-circle", "size-5") Request Equipment
+                </a>
+                <a asp-action="Requests" class="lt-btn-secondary flex-1 py-3.5 sm:flex-none">@Icons.Render("clipboard", "size-4") My Requests</a>
+            </div>
+            @if (Model.RequestBlockedReason is string blocked)
+            {
+                <p class="flex items-center gap-1.5 text-xs font-semibold @(Model.OverdueCount > 0 ? "text-rose-600" : "text-slate-500")">
+                    @Icons.Render(Model.OverdueCount > 0 ? "alert-triangle" : "lock", "size-3.5") @blocked
+                </p>
+            }
+            else
+            {
+                <p class="flex items-center gap-1.5 text-xs font-medium text-slate-500">@Icons.Render("clock", "size-3.5") Borrow today, return by @Model.ReturnTimeLabel</p>
+            }
         </div>
     </section>
 
@@ -64,7 +80,18 @@
             <div class="flex items-start justify-between">
                 <span class="flex size-10 items-center justify-center rounded-xl bg-white/15">@Icons.Render("package", "size-5")</span>
                 <span class="rounded-full bg-white/15 px-2.5 py-1 text-xs font-semibold">
-                    @(Model.OverdueCount > 0 ? $"{Model.OverdueCount} overdue" : nextDue is DateTime due ? ReturnRules.TimeLeft(due, Model.NowUtc) : "Nothing out")
+                    @if (Model.OverdueCount > 0)
+                    {
+                        <text>@Model.OverdueCount overdue</text>
+                    }
+                    else if (nextDue is DateTime due)
+                    {
+                        <span data-countdown="@Iso(due)">@ReturnRules.TimeLeft(due, Model.NowUtc)</span>
+                    }
+                    else
+                    {
+                        <text>Nothing out</text>
+                    }
                 </span>
             </div>
             <p class="mt-5 text-xs font-semibold uppercase tracking-wider text-blue-100">Borrowed Now</p>
@@ -130,6 +157,61 @@
     @* ==================== LEFT: borrowed now, recent requests · RIGHT: notifications, rules ==================== *@
     <section class="grid grid-cols-1 gap-6 xl:grid-cols-3">
         <div class="space-y-6 xl:col-span-2">
+            <article class="lt-card overflow-hidden @(Model.PickUps.Count > 0 ? "ring-2 ring-emerald-200" : "")" aria-labelledby="pickup-title">
+                <div class="flex items-start justify-between gap-3 p-6 pb-4">
+                    <div>
+                        <h2 id="pickup-title" class="text-base font-bold text-slate-900">Ready to Pick Up</h2>
+                        <p class="text-xs text-slate-500">Approved requests to collect today. Go to the room before @Model.ReturnTimeLabel.</p>
+                    </div>
+                    <span class="flex size-9 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600">@Icons.Render("shopping-bag", "size-4")</span>
+                </div>
+                @if (Model.PickUps.Count == 0)
+                {
+                    <div class="flex flex-col items-center gap-3 border-t border-slate-100 px-6 py-8 text-center sm:flex-row sm:text-left">
+                        <span class="flex size-11 shrink-0 items-center justify-center rounded-full bg-slate-100 text-slate-400">@Icons.Render("shopping-bag", "size-5")</span>
+                        <div class="min-w-0 flex-1">
+                            <p class="text-sm font-semibold text-slate-700">Nothing to pick up right now</p>
+                            <p class="mt-0.5 text-xs text-slate-500">When a laboratory approves your request, it shows here with the room and the items to collect.</p>
+                        </div>
+                        @if (Model.Pending == 0 && Model.RequestBlockedReason is null)
+                        {
+                            <a asp-action="Catalog" class="inline-flex shrink-0 items-center gap-1 text-sm font-semibold text-royal hover:text-royal-dark">Request Equipment @Icons.Render("arrow-right", "size-4")</a>
+                        }
+                    </div>
+                }
+                else
+                {
+                    <ul class="divide-y divide-emerald-100 border-t border-emerald-100 bg-emerald-50/40">
+                        @foreach (var p in Model.PickUps)
+                        {
+                            <li class="flex flex-col gap-4 px-6 py-4 sm:flex-row sm:items-center">
+                                <span class="flex size-11 shrink-0 items-center justify-center rounded-xl bg-emerald-100 text-emerald-700">@Icons.Render("building", "size-5")</span>
+                                <div class="min-w-0 flex-1">
+                                    <p class="text-sm font-semibold text-slate-900">
+                                        @p.Laboratory
+                                        <a asp-action="Details" asp-route-id="@p.Id" class="ml-1 font-mono text-xs font-semibold text-royal hover:underline">@p.ReferenceNo</a>
+                                    </p>
+                                    <p class="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-600">
+                                        <span class="inline-flex items-center gap-1 font-semibold text-slate-800">@Icons.Render("map-pin", "size-3.5 text-emerald-600") @(p.Location ?? "Ask the laboratory for the room")</span>
+                                        <span>Approved by @p.ManagedBy at @p.ApprovedLocal.ToString("h:mm tt", inv)</span>
+                                    </p>
+                                    <div class="mt-2 flex flex-wrap gap-1.5">
+                                        @foreach (var (name, qty) in p.Items)
+                                        {
+                                            <span class="rounded-lg bg-white px-2 py-0.5 text-xs font-medium text-slate-700 ring-1 ring-emerald-100">@name <span class="text-slate-400">×@qty</span></span>
+                                        }
+                                    </div>
+                                </div>
+                                <div class="shrink-0 text-left sm:text-right">
+                                    <span class="inline-flex items-center gap-1 rounded-full bg-emerald-600 px-2.5 py-1 text-xs font-bold text-white">@Icons.Render("check-circle", "size-3.5") Approved</span>
+                                    <p class="mt-1 text-xs text-slate-500">Pick up before @Model.ReturnTimeLabel · <span data-countdown="@Iso(p.DueAtUtc)">@ReturnRules.TimeLeft(p.DueAtUtc, Model.NowUtc)</span></p>
+                                </div>
+                            </li>
+                        }
+                    </ul>
+                }
+            </article>
+
             <article class="lt-card overflow-hidden">
                 <div class="flex items-start justify-between gap-3 p-6 pb-4">
                     <div>
@@ -177,7 +259,7 @@
                                     }
                                     else
                                     {
-                                        <span class="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2.5 py-1 text-xs font-bold text-amber-700">@Icons.Render("clock", "size-3.5") @ReturnRules.TimeLeft(l.DueAtUtc, Model.NowUtc)</span>
+                                        <span class="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2.5 py-1 text-xs font-bold text-amber-700">@Icons.Render("clock", "size-3.5") <span data-countdown="@Iso(l.DueAtUtc)">@ReturnRules.TimeLeft(l.DueAtUtc, Model.NowUtc)</span></span>
                                     }
                                     <p class="mt-1 text-xs text-slate-500">Due @dueLocal.ToString(DateOnly.FromDateTime(dueLocal) == today ? "h:mm tt 'today'" : "h:mm tt, MMM dd", inv)</p>
                                 </div>
@@ -316,11 +398,16 @@
                         <p class="text-slate-600"><span class="font-semibold text-slate-900">Each laboratory approves its own requests</span> and records when you pick items up and return them.</p>
                     </li>
                 </ol>
-                <p class="mt-5 flex items-start gap-2 rounded-xl bg-blue-50 px-3.5 py-3 text-xs text-royal">
-                    @Icons.Render("package", "mt-px size-4 shrink-0")
-                    <span>Requesting equipment from this portal comes in the next LabTrack update.</span>
-                </p>
+                <a asp-action="Catalog" class="mt-5 flex items-center gap-2 rounded-xl bg-blue-50 px-3.5 py-3 text-xs font-semibold text-royal transition-colors hover:bg-blue-100">
+                    @Icons.Render("package", "size-4 shrink-0")
+                    <span class="flex-1">Up to @BorrowWorkflowRules.MaxUnitsPerItem units of each item per request. See what's available today.</span>
+                    @Icons.Render("arrow-right", "size-4 shrink-0")
+                </a>
             </article>
         </div>
     </section>
 </div>
+
+@section Scripts {
+    <script src="~/js/student-dashboard.js" asp-append-version="true"></script>
+}
