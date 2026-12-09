@@ -54,8 +54,6 @@ Page: **Settings** in the sidebar (`/Settings`), or click your name in the top b
 | Change password | Current password, new password (8+ characters with upper and lower case, a number and a symbol), confirm | same | same |
 | Side cards | What the bell tells you; the borrowing rules (return deadline and reminder time from `appsettings.json`, read only) | What the bell tells you; your laboratories and charter code (managed by the Admin) | What the bell tells you; your Student ID, birthday and age |
 
-The Admin also has an **Email** card (on / needs setup / off, how many were sent, the last problem, **Send test email**); everyone else sees which notifications are also emailed to them. See [SHOULD-FEATURES.md](SHOULD-FEATURES.md#email-gmail).
-
 After a new email or password, other devices are logged out and this one stays logged in. Changes to an organization's or a student's details notify the Admin.
 
 ## Data

@@ -3,7 +3,6 @@ using LabTrack.Data;
 using LabTrack.Helpers;
 using LabTrack.Models;
 using LabTrack.Services.Accounts;
-using LabTrack.Services.Email;
 using LabTrack.Services.Inventory;
 using LabTrack.Services.Notifications;
 using LabTrack.ViewModels.Borrowing;
@@ -76,14 +75,12 @@ public class BorrowingWorkflow : IBorrowingWorkflow
     private readonly BorrowingOptions _options;
     private readonly IAdminAlerts _alerts;
     private readonly ILabCalendarService _calendar;
-    private readonly INotificationMailer _mail;
     private readonly ILogger<BorrowingWorkflow> _logger;
 
     public BorrowingWorkflow(ApplicationDbContext db, TimeProvider clock, IOptions<BorrowingOptions> options, IAdminAlerts alerts,
-                             ILabCalendarService calendar, INotificationMailer mail, ILogger<BorrowingWorkflow> logger)
+                             ILabCalendarService calendar, ILogger<BorrowingWorkflow> logger)
     {
         _db = db;
-        _mail = mail;
         _calendar = calendar;
         _clock = clock;
         _options = options.Value;
@@ -493,11 +490,10 @@ public class BorrowingWorkflow : IBorrowingWorkflow
 
         var (labName, location, _) = await LabAsync(request.LaboratoryId, ct);
         var items = ReturnRules.DescribeItems(lines.Select(l => (l.Equipment.Name, l.Quantity)).ToList());
-        var told = Tell(request, NotificationType.RequestUpdate, "Request approved",
+        Tell(request, NotificationType.RequestUpdate, "Request approved",
             $"{request.ReferenceNo}: pick up {items} at {labName}{(location is null ? "" : $" ({location})")} today. " +
             $"Show pick-up code {ReturnCheckRules.FormatCode(request.PickUpCode)} and return everything by {ReturnLabel}.");
         await _db.SaveChangesAsync(ct);
-        await _mail.CopyAsync(told, request.PickUpCode, ct);
 
         var borrower = await NameAsync(request.BorrowerId, ct);
         await _alerts.NotifyAsync(NotificationType.RequestDecision, $"{request.ReferenceNo} approved",
@@ -527,10 +523,9 @@ public class BorrowingWorkflow : IBorrowingWorkflow
 
         var (labName, _, _) = await LabAsync(request.LaboratoryId, ct);
         var items = await ItemsTextAsync(id, ct);
-        var told = Tell(request, NotificationType.RequestUpdate, "Request not approved",
+        Tell(request, NotificationType.RequestUpdate, "Request not approved",
             $"{request.ReferenceNo} for {items} from {labName} was not approved: {reason}");
         await _db.SaveChangesAsync(ct);
-        await _mail.CopyAsync(told, ct: ct);
 
         var borrower = await NameAsync(request.BorrowerId, ct);
         await _alerts.NotifyAsync(NotificationType.RequestDecision, $"{request.ReferenceNo} rejected",
@@ -560,10 +555,9 @@ public class BorrowingWorkflow : IBorrowingWorkflow
 
         var (labName, _, _) = await LabAsync(request.LaboratoryId, ct);
         var items = await ItemsTextAsync(id, ct);
-        var told = Tell(request, NotificationType.RequestUpdate, "Request cancelled by the lab",
+        Tell(request, NotificationType.RequestUpdate, "Request cancelled by the lab",
             $"{request.ReferenceNo} for {items} from {labName} was cancelled: {note}");
         await _db.SaveChangesAsync(ct);
-        await _mail.CopyAsync(told, ct: ct);
 
         var borrower = await NameAsync(request.BorrowerId, ct);
         await _alerts.NotifyAsync(NotificationType.RequestDecision, $"{request.ReferenceNo} approval cancelled",
@@ -849,9 +843,8 @@ public class BorrowingWorkflow : IBorrowingWorkflow
     }
 
     /// <summary>A notification for the borrower about their request (saved with the request).</summary>
-    private Notification Tell(BorrowRequest request, NotificationType type, string title, string message)
-    {
-        var note = new Notification
+    private void Tell(BorrowRequest request, NotificationType type, string title, string message) =>
+        _db.Notifications.Add(new Notification
         {
             UserId = request.BorrowerId,
             Type = type,
@@ -859,10 +852,7 @@ public class BorrowingWorkflow : IBorrowingWorkflow
             Message = AlertText.Fit(message, 500),
             BorrowRequestId = request.Id,
             CreatedAt = NowUtc
-        };
-        _db.Notifications.Add(note);
-        return note;
-    }
+        });
 
     /// <summary>Tells whoever handles the laboratory: its organization, or every Admin when it has none.</summary>
     private async Task TellLabAsync(int requestId, int labId, string title, string message, CancellationToken ct,

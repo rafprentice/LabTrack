@@ -1,13 +1,12 @@
 using LabTrack.Models;
 using LabTrack.Services.Accounts;
 using LabTrack.Services.Borrowing;
-using LabTrack.Services.Email;
 using LabTrack.Services.Inventory;
 
 namespace LabTrack.Tests;
 
 /// <summary>
-/// Lab closed days, the temporary password, "Something wrong?", the borrow slip and email copies.
+/// Lab closed days, the temporary password, "Something wrong?" and the borrow slip.
 /// </summary>
 public class ShouldFeatureRulesTests
 {
@@ -146,79 +145,5 @@ public class ShouldFeatureRulesTests
         Assert.False(BorrowSlipRules.ShowCode(forBorrower: true, "K7P2QX", canPickUp: false)); // picked up or expired
         Assert.False(BorrowSlipRules.ShowCode(forBorrower: true, null, canPickUp: true));      // approved before codes existed
         Assert.Equal("LabTrack-BR-00012", BorrowSlipRules.Title("BR-00012"));
-    }
-
-    // ------------------------------------------------------------------ email
-
-    [Theory]
-    [InlineData("ana.ramos@gmail.com", true)]
-    [InlineData("ucmaincampus@uc.edu", true)]
-    [InlineData("ana.ramos@labtrack.local", false)] // demo accounts
-    [InlineData("someone@example.com", false)]
-    [InlineData("x@school.test", false)]
-    [InlineData("not an email", false)]
-    [InlineData("", false)]
-    [InlineData(null, false)]
-    public void CanDeliver_SkipsTestAddresses(string? address, bool expected)
-    {
-        Assert.Equal(expected, EmailRules.CanDeliver(address));
-    }
-
-    [Fact]
-    public void ConfigProblem_NeedsTheGmailAccountOnlyWhenOn()
-    {
-        Assert.Null(EmailRules.ConfigProblem(new EmailOptions { Enabled = false }));
-        Assert.Contains("UserName or Email:Password", EmailRules.ConfigProblem(new EmailOptions { Enabled = true, UserName = "lab@gmail.com" }));
-        Assert.Null(EmailRules.ConfigProblem(new EmailOptions { Enabled = true, UserName = "lab@gmail.com", Password = "abcd efgh ijkl mnop" }));
-        Assert.Contains("FromAddress", EmailRules.ConfigProblem(new EmailOptions { Enabled = true, UserName = "lab", Password = "x" }));
-        Assert.Equal("lab@gmail.com", EmailRules.From(new EmailOptions { UserName = " lab@gmail.com " }));
-        Assert.Equal("noreply@uc.edu", EmailRules.From(new EmailOptions { UserName = "lab@gmail.com", FromAddress = "noreply@uc.edu" }));
-    }
-
-    [Theory]
-    [InlineData("http://localhost:5236", "/Student/Requests/12", "http://localhost:5236/Student/Requests/12")]
-    [InlineData("https://labtrack.uc.edu/", "/Settings", "https://labtrack.uc.edu/Settings")]
-    [InlineData("https://uc.edu/labtrack/", "/Settings", "https://uc.edu/labtrack/Settings")]
-    [InlineData("", "/Settings", null)]
-    [InlineData("http://localhost:5236", "//evil.example", null)]
-    [InlineData("http://localhost:5236", "https://evil.example", null)]
-    [InlineData("javascript:alert(1)", "/Settings", null)]
-    public void Link_OnlyToPagesOfThisSite(string siteUrl, string path, string? expected)
-    {
-        Assert.Equal(expected, EmailRules.Link(siteUrl, path));
-    }
-
-    [Fact]
-    public void Explain_GmailPasswordProblem()
-    {
-        var error = new System.Net.Mail.SmtpException("The SMTP server requires a secure connection or the client was not authenticated. The server response was: 5.7.0 Authentication Required.");
-        Assert.Contains("App Password", EmailRules.Explain(error));
-        Assert.Contains("did not answer in time", EmailRules.Explain(new TimeoutException("timed out")));
-    }
-
-    [Fact]
-    public void Template_HasSubjectGreetingCodeAndLink_AndEncodesHtml()
-    {
-        var (subject, html, text) = EmailTemplate.Build(new EmailContent(
-            "Ana", "Request approved", "BR-00012: pick up <Multimeter> ×2 today.", "http://localhost:5236/Student/Requests/12",
-            "Open in LabTrack", "UC Main Campus", "K7P-2QX", "Pick-up code", "BR-00012"));
-
-        Assert.Equal("Request approved · BR-00012 | LabTrack", subject);
-        Assert.Contains("Hi Ana,", text);
-        Assert.Contains("Pick-up code: K7P-2QX", text);
-        Assert.Contains("http://localhost:5236/Student/Requests/12", text);
-        Assert.Contains("&lt;Multimeter&gt;", html);
-        Assert.DoesNotContain("<Multimeter>", html);
-        Assert.Contains("K7P-2QX", html);
-        Assert.Contains("UC Main Campus", html);
-    }
-
-    [Fact]
-    public void Template_SubjectIsOneLine_AndFirstNames()
-    {
-        var (subject, _, _) = EmailTemplate.Build(new EmailContent("Physics Society", "Line one\r\nBcc: someone@x.com", "m", null, "Open", "UC"));
-        Assert.False(subject.Contains('\n') || subject.Contains('\r'));
-        Assert.Equal("Ana", EmailTemplate.FirstName("Ana Marie Ramos"));
-        Assert.Equal("ana.ramos", EmailTemplate.FirstName("ana.ramos@gmail.com"));
     }
 }

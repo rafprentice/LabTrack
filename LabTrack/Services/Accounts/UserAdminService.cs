@@ -3,7 +3,6 @@ using System.Text;
 using LabTrack.Data;
 using LabTrack.Helpers;
 using LabTrack.Models;
-using LabTrack.Services.Email;
 using LabTrack.Services.Notifications;
 using LabTrack.Services.Admin;
 using LabTrack.Services.Borrowing;
@@ -59,13 +58,10 @@ public class UserAdminService : IUserAdminService
     private readonly UserManager<ApplicationUser> _users;
     private readonly TimeProvider _clock;
     private readonly IAdminAlerts _alerts;
-    private readonly INotificationMailer _mail;
 
-    public UserAdminService(ApplicationDbContext db, UserManager<ApplicationUser> users, TimeProvider clock, IAdminAlerts alerts,
-        INotificationMailer mail)
+    public UserAdminService(ApplicationDbContext db, UserManager<ApplicationUser> users, TimeProvider clock, IAdminAlerts alerts)
     {
         _db = db;
-        _mail = mail;
         _users = users;
         _clock = clock;
         _alerts = alerts;
@@ -428,9 +424,7 @@ public class UserAdminService : IUserAdminService
             Message = "Welcome to LabTrack! You can now log in. The Admin will assign your laboratory.",
             CreatedAt = _clock.GetUtcNow().UtcDateTime
         };
-        var result = await SaveStateAsync(user, AccountState.Active, null, $"Approved {name}. They can log in now.", notice, signOut: false, "approved", ct);
-        if (result.Outcome == UserActionOutcome.Done) await _mail.CopyAsync(notice, ct: ct);
-        return result;
+        return await SaveStateAsync(user, AccountState.Active, null, $"Approved {name}. They can log in now.", notice, signOut: false, "approved", ct);
     }
 
     public async Task<StatusChangeViewModel?> GetStatusChangeAsync(string id, bool deactivate, CancellationToken ct = default)

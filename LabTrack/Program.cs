@@ -4,7 +4,6 @@ using LabTrack.Services;
 using LabTrack.Services.Accounts;
 using LabTrack.Services.Admin;
 using LabTrack.Services.Borrowing;
-using LabTrack.Services.Email;
 using LabTrack.Services.Inventory;
 using LabTrack.Services.Notifications;
 using LabTrack.Services.Reports;
@@ -75,15 +74,6 @@ builder.Services.AddScoped<IStudentPortalService, StudentPortalService>();
 
 // ---------- Request Equipment (students) and the laboratory's Approve / Reject / Picked up / Returned ----------
 builder.Services.AddScoped<IBorrowingWorkflow, BorrowingWorkflow>();
-
-// ---------- Email copies of important notifications (Gmail). Off until set up: docs/SHOULD-FEATURES.md ----------
-// appsettings.json "Email" has the settings; the Gmail address and App Password go in dotnet user-secrets.
-builder.Services.Configure<EmailOptions>(builder.Configuration.GetSection(EmailOptions.Section));
-builder.Services.AddSingleton<IEmailQueue, EmailQueue>();
-builder.Services.AddSingleton<EmailStatus>();
-builder.Services.AddSingleton<IMailTransport, SmtpMailTransport>();
-builder.Services.AddScoped<INotificationMailer, NotificationMailer>();
-builder.Services.AddHostedService<EmailSenderService>(); // sends the queued emails in the background
 
 var app = builder.Build();
 

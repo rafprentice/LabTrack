@@ -1,6 +1,5 @@
 using LabTrack.Data;
 using LabTrack.Models;
-using LabTrack.Services.Email;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 
@@ -21,12 +20,10 @@ public class BorrowNotifier : IBorrowNotifier
     private readonly ApplicationDbContext _db;
     private readonly TimeProvider _clock;
     private readonly BorrowingOptions _options;
-    private readonly INotificationMailer _mail;
 
-    public BorrowNotifier(ApplicationDbContext db, TimeProvider clock, IOptions<BorrowingOptions> options, INotificationMailer mail)
+    public BorrowNotifier(ApplicationDbContext db, TimeProvider clock, IOptions<BorrowingOptions> options)
     {
         _db = db;
-        _mail = mail;
         _clock = clock;
         _options = options.Value;
     }
@@ -80,14 +77,13 @@ public class BorrowNotifier : IBorrowNotifier
 
         var ids = reminders.Concat(overdue).Concat(waiting).Concat(expired).Select(r => r.Id).Distinct().ToList();
         var summaries = await DescribeAsync(ids, ct);
-        var emails = new List<Notification>(); // the borrower's copies: reminder, overdue, expired
 
         foreach (var r in reminders)
         {
             if (!BorrowRules.ReminderDue(r.Status, r.DueAtUtc, r.ReminderSentAt, nowUtc, minutes)) continue;
             var s = summaries[r.Id];
 
-            var note = new Notification
+            _db.Notifications.Add(new Notification
             {
                 UserId = r.BorrowerId,
                 Type = NotificationType.ReturnReminder,
@@ -95,9 +91,7 @@ public class BorrowNotifier : IBorrowNotifier
                 Message = $"Please return {s.Items} to {s.Laboratory} before {returnLabel} today ({r.ReferenceNo}).",
                 BorrowRequestId = r.Id,
                 CreatedAt = nowUtc
-            };
-            _db.Notifications.Add(note);
-            emails.Add(note);
+            });
             r.ReminderSentAt = nowUtc;
             created++;
         }
@@ -107,7 +101,7 @@ public class BorrowNotifier : IBorrowNotifier
             if (!BorrowRules.OverdueNoticeDue(r.Status, r.DueAtUtc, r.OverdueNoticeSentAt, nowUtc)) continue;
             var s = summaries[r.Id];
 
-            var note = new Notification
+            _db.Notifications.Add(new Notification
             {
                 UserId = r.BorrowerId,
                 Type = NotificationType.Overdue,
@@ -115,9 +109,7 @@ public class BorrowNotifier : IBorrowNotifier
                 Message = $"{s.Items} from {s.Laboratory} should have been returned by {returnLabel}. Please return them as soon as possible ({r.ReferenceNo}).",
                 BorrowRequestId = r.Id,
                 CreatedAt = nowUtc
-            };
-            _db.Notifications.Add(note);
-            emails.Add(note);
+            });
             created++;
 
             // Tell the lab's organization too, so they can follow up.
@@ -172,7 +164,7 @@ public class BorrowNotifier : IBorrowNotifier
 
             // An old one (e.g. the app was off over a holiday) closes quietly.
             if (nowUtc - r.DueAtUtc > BorrowWorkflowRules.ExpiredNoticeWindow) continue;
-            var note = new Notification
+            _db.Notifications.Add(new Notification
             {
                 UserId = r.BorrowerId,
                 Type = NotificationType.RequestUpdate,
@@ -180,14 +172,11 @@ public class BorrowNotifier : IBorrowNotifier
                 Message = $"{r.ReferenceNo} for {s.Items} from {s.Laboratory} wasn't picked up by {returnLabel}, so it was closed. You can request again tomorrow.",
                 BorrowRequestId = r.Id,
                 CreatedAt = nowUtc
-            };
-            _db.Notifications.Add(note);
-            emails.Add(note);
+            });
             created++;
         }
 
         await _db.SaveChangesAsync(ct);
-        await _mail.CopyAsync(emails, ct);
         return created;
     }
 

@@ -1,82 +1,15 @@
-# Email, Add organization, privacy notice, borrow slip, "Something wrong?" and closed days
+# Add organization, privacy notice, borrow slip, "Something wrong?" and closed days
 
-The six **Should have** features. None of them changes how borrowing works; they make it easier to run.
+Five of the six **Should have** features. None of them changes how borrowing works; they make it easier to run.
+The sixth, email copies of notifications through Gmail, was tried and then removed: the bell already tells people everything, and LabTrack doesn't need an outside account or password.
 
 | Feature | Who | Where |
 |---|---|---|
-| [Email copies of notifications](#email-gmail) | Students, organizations (Admin sets it up) | Their inbox; Admin: Settings › Email |
 | [Add organization](#add-organization) | Admin | Users › **Add organization** |
 | [Privacy notice and consent](#privacy-notice-data-privacy-act-of-2012) | Everyone | `/Home/Privacy`, Register, first log-in |
 | [Printable borrow slip](#printable-borrow-slip) | Students, labs | A request's page › **Print slip** |
 | ["Something wrong?"](#something-wrong-report-a-problem) | Students (labs see it) | A borrowed request's page |
 | [Closed days](#closed-days) | Admin, organizations | Laboratories › **Closed days**; a lab's Edit page |
-
-## Email (Gmail)
-
-The bell still gets every notification. These ones are **also emailed** to the person:
-
-| Email | Sent to | When |
-|---|---|---|
-| Request approved (with the **pick-up code**) | the borrower | the lab approves |
-| Request not approved (with the reason) | the borrower | the lab rejects |
-| Request cancelled by the lab (with the reason) | the borrower | the lab cancels an approval |
-| Request expired | the borrower | nobody picked it up by 9:00 PM |
-| Return by 9:00 PM today | the borrower | 8:00 PM reminder |
-| Your borrowed items are overdue | the borrower | after 9:00 PM |
-| Your organization account was approved | the organization | the Admin approves it |
-
-![Email](screenshots/email.png)
-
-Each email has the same words as the notification, an **Open in LabTrack** button (to `SiteUrl`) and, for approvals, the pick-up code in a box. Addresses that can't receive mail are skipped: the demo accounts (`@labtrack.local`), `example.com` and similar test domains.
-
-Emails go out **in the background** (`EmailSenderService`), so a slow mail server never slows a page. A failed email is tried again after 10 seconds and 1 minute; after that it's logged and shown in Settings. Email problems never undo what someone did (the approval still happens).
-
-### Turning it on (once per computer)
-
-Email is **off** until you do this. The Gmail password must **never** go in `appsettings.json` or GitHub, so it goes in .NET **user secrets** (stored in your Windows user profile, outside the repository).
-
-1. Use a Gmail account for the lab system (a new one is best, e.g. `uc.labtrack@gmail.com`).
-2. Turn on **2-Step Verification** for it: Google Account › Security.
-3. Make an **App Password**: Google Account › Security › 2-Step Verification › **App passwords** (or go to `myaccount.google.com/apppasswords`). Name it `LabTrack`. Google shows 16 letters, e.g. `abcd efgh ijkl mnop`. Copy them.
-4. In the VS Code terminal, in your LabTrack folder, run the setup script. It asks for the Gmail address and the App Password (typed hidden) and saves them in your user secrets:
-
-```powershell
-powershell -ExecutionPolicy Bypass -File .\scripts\setup-email.ps1
-```
-
-5. Run the app, log in as the Admin, open **Settings**. The **Email** card says **On**. Type your own address in **Send a test email to** and press **Send test email**. The result shows at the top of the page.
-
-To turn it off again: `powershell -ExecutionPolicy Bypass -File .\scripts\setup-email.ps1 -Off` (macOS / Linux: `bash scripts/setup-email.sh`, `--off`). To see what's saved: `dotnet user-secrets list --project LabTrack`.
-
-Without the script, the same thing is three commands. The script is safer because typed commands are kept in the terminal history, password included:
-
-```powershell
-dotnet user-secrets set "Email:UserName" "uc.labtrack@gmail.com" --project LabTrack
-dotnet user-secrets set "Email:Password" "abcdefghijklmnop" --project LabTrack
-dotnet user-secrets set "Email:Enabled" "true" --project LabTrack
-```
-
-User secrets only work in Development (that's how `scripts\run.ps1` runs the app). Each groupmate who wants emails on their computer sets them up on that computer.
-
-### Settings (`appsettings.json` › `"Email"`)
-
-| Setting | Default | |
-|---|---|---|
-| `Enabled` | `false` | `true` in user secrets turns emails on |
-| `Host`, `Port`, `UseSsl` | `smtp.gmail.com`, `587`, `true` | Gmail with STARTTLS |
-| `UserName`, `Password` | (user secrets) | the Gmail address and the App Password |
-| `FromAddress` | empty = `UserName` | Gmail sends from the account anyway |
-| `FromName` | `LabTrack` | |
-| `SiteUrl` | `http://localhost:5236` | for the **Open in LabTrack** button. `localhost` only opens on the computer running LabTrack; when it runs on a server, put that address here. Empty = no button |
-
-### If the test email fails
-
-| Message | Fix |
-|---|---|
-| Gmail refused the user name or password | Use the **App Password**, not the normal Gmail password; 2-Step Verification must be on; check `Email:UserName` |
-| Email is on, but Email:UserName or Email:Password is missing | Run `scripts\setup-email.ps1` again, from the LabTrack folder |
-| Couldn't reach the mail server / did not answer in time | Internet connection; some school networks block port 587 (try a phone hotspot) |
-| Gmail's daily sending limit was reached | About 500 emails a day for a normal Gmail account; it works again the next day |
 
 ## Add organization
 
@@ -147,13 +80,12 @@ Students can't request equipment from a laboratory on a day it's closed. The req
 | `ClosedDays` (new) | `LaboratoryId` (empty = school holiday), `Date`, `Reason`, `CreatedAt` |
 | `ProblemReports` (new) | `BorrowRequestId`, `EquipmentId` (optional), `ReportedById`, `Message`, `CreatedAt` |
 
-Existing data needs nothing. Nothing about email is stored in the database.
+Existing data needs nothing.
 
 ## Code
 
 | Part | Files |
 |---|---|
-| Email | `Services/Email/` (`EmailOptions`, `EmailRules`, `EmailTemplate`, `EmailQueue`, `MailTransport` using the built-in `System.Net.Mail`, `EmailSenderService`, `NotificationMailer`); hooks in `BorrowingWorkflow`, `BorrowNotifier`, `UserAdminService` |
 | Add organization, first log-in | `UserAdminService.AddOrganizationAsync`, `TemporaryPassword`, `MustChangePasswordMiddleware`, `AccountSettingsService.FinishFirstLoginAsync`, `Views/Users/AddOrganization`, `Views/Settings/FirstLogin` |
 | Privacy | `PrivacyOptions`, `Views/Home/Privacy`, Register |
 | Slip | `BorrowSlipRules`, `Views/Shared/BorrowSlip.cshtml` |
@@ -162,4 +94,4 @@ Existing data needs nothing. Nothing about email is stored in the database.
 
 ## Tests
 
-`LabTrack.Tests/ShouldFeatureRulesTests.cs`: weekly closed days, which closed reason wins (school holiday, lab date, weekday), adding a closed date (past, too far, duplicate, reason), the temporary password (rules, readable letters, random), when a problem can be reported and its checks, when a slip can be printed and when it shows the code, which addresses get email, the email settings check, safe links, Gmail error messages, and the email text (subject, greeting, code, link, HTML encoding).
+`LabTrack.Tests/ShouldFeatureRulesTests.cs`: weekly closed days, which closed reason wins (school holiday, lab date, weekday), adding a closed date (past, too far, duplicate, reason), the temporary password (rules, readable letters, random), when a problem can be reported and its checks, and when a slip can be printed and when it shows the code.
