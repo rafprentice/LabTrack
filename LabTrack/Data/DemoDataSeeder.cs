@@ -7,8 +7,9 @@ using Microsoft.Extensions.Options;
 namespace LabTrack.Data;
 
 /// <summary>
-/// Loads demo accounts, laboratories, equipment and borrow requests.
-/// Runs only in Development, only when turned on (scripts\run.ps1 -Demo). Each part loads once:
+/// Loads demo accounts, laboratories, equipment, borrow requests and closed days (see DemoDataPlan).
+/// Runs only in Development, only when turned on (scripts\run.ps1 -Demo, or scripts\reset-demo.ps1
+/// for a fresh database with only the demo data). Each part loads once:
 ///   1. Borrowing: skipped if the Physics Society demo account already exists.
 ///   2. Users: student details, and accounts that wait for approval, were rejected or deactivated;
 ///      skipped if the Chess Club demo account already exists. So running -Demo again after the
@@ -72,11 +73,17 @@ public static class DemoDataSeeder
         await db.SaveChangesAsync();
 
         db.BorrowRequests.AddRange(bundle.Requests);
+        await db.SaveChangesAsync(); // the requests get their numbers (BR-00012) for the notification texts
+
+        DemoDataPlan.FillReferences(bundle.Notifications);
         db.Notifications.AddRange(bundle.Notifications);
+        db.ReturnRecords.AddRange(bundle.ReturnRecords);
+        db.ProblemReports.AddRange(bundle.ProblemReports);
+        db.ClosedDays.AddRange(bundle.ClosedDays);
         await db.SaveChangesAsync();
 
-        logger.LogInformation("Demo data loaded: {Labs} labs, {Items} equipment items, {Requests} borrow requests.",
-            bundle.Labs.Count, bundle.Equipment.Count, bundle.Requests.Count);
+        logger.LogInformation("Demo data loaded: {Labs} labs, {Items} equipment items, {Requests} borrow requests, {Closed} closed days.",
+            bundle.Labs.Count, bundle.Equipment.Count, bundle.Requests.Count, bundle.ClosedDays.Count);
     }
 
     /// <summary>Users module demo: fills in the demo accounts' details and adds the extra accounts. Once.</summary>

@@ -1,13 +1,17 @@
 using LabTrack.Helpers;
 using LabTrack.Models;
 using LabTrack.Services.Borrowing;
+using LabTrack.Services.Inventory;
 
 namespace LabTrack.Data;
 
 /// <summary>
-/// The demo data: 3 laboratories, 10 equipment items, and about 60 borrow requests over the last
-/// six months in every status (pending, approved, borrowed, overdue, returned, rejected, cancelled).
-/// Stock is kept consistent: units out on borrowed requests are subtracted from AvailableQuantity.
+/// The demo data, small but enough to show every page: 3 laboratories, 10 equipment items and about
+/// 30 borrow requests from four months ago to today. Today has something in every section of the lab's
+/// Today page (to approve, to hand out with pick-up codes, out now, overdue, returned), one item came
+/// back damaged (In repair), one request is partly returned, one has a reported problem, and there are
+/// closed days (Physics Laboratory on Sundays, upcoming school holidays, a Robotics Lab inventory day).
+/// Stock is kept consistent: Total = Available + In repair + units still out.
 /// Used by DemoDataSeeder. Development only.
 /// </summary>
 public static class DemoDataPlan
@@ -72,12 +76,29 @@ public static class DemoDataPlan
     /// <summary>Account ids created by the seeder.</summary>
     public sealed record People(string AdminId, string PhysicsOrgId, string RoboticsOrgId, IReadOnlyList<string> StudentIds);
 
+    /// <summary>Notification texts use this until the requests have their numbers (see FillReferences).</summary>
+    public const string RefToken = "{ref}";
+
     public sealed class Bundle
     {
         public List<Laboratory> Labs { get; } = new();
         public List<Equipment> Equipment { get; } = new();
         public List<BorrowRequest> Requests { get; } = new();
         public List<Notification> Notifications { get; } = new();
+        public List<ReturnRecord> ReturnRecords { get; } = new();
+        public List<ProblemReport> ProblemReports { get; } = new();
+        public List<ClosedDay> ClosedDays { get; } = new();
+    }
+
+    /// <summary>After the requests are saved (so they have ids): "{ref}" becomes "BR-00031".</summary>
+    public static void FillReferences(IEnumerable<Notification> notifications)
+    {
+        foreach (var n in notifications)
+        {
+            var reference = n.BorrowRequest is { Id: > 0 } r ? r.ReferenceNo : "your request";
+            n.Title = n.Title.Replace(RefToken, reference);
+            n.Message = n.Message.Replace(RefToken, reference);
+        }
     }
 
     private sealed record LabSeed(string Key, string Name, string Code, string Location, string Description);
@@ -119,8 +140,27 @@ public static class DemoDataPlan
     private static readonly string[] RejectReasons =
     [
         "All units are reserved for a class on that day.",
-        "Please request at least one day ahead for this item.",
         "Item is being calibrated this week."
+    ];
+
+    /// <summary>What happens to each past request, in order (about 5 a month).</summary>
+    private enum Past { Returned, ReturnedLate, Rejected, CancelledByStudent, Expired }
+
+    private static readonly Past[] PastOutcomes =
+    [
+        Past.Returned, Past.Returned, Past.ReturnedLate, Past.Returned, Past.Rejected,
+        Past.Returned, Past.CancelledByStudent, Past.Returned, Past.Returned, Past.Returned,
+        Past.Returned, Past.Expired, Past.Returned, Past.ReturnedLate, Past.Returned,
+        Past.Rejected, Past.Returned, Past.Returned, Past.Returned, Past.CancelledByStudent,
+        Past.Returned, Past.Returned, Past.Returned, Past.Returned
+    ];
+
+    /// <summary>School holidays shown on Closed days (the next time each comes around).</summary>
+    private static readonly (int Month, int Day, string Name)[] Holidays =
+    [
+        (12, 25, "Christmas Day"),
+        (12, 30, "Rizal Day"),
+        (1, 1, "New Year's Day")
     ];
 
     /// <param name="uniqueCode">Returns a lab code that isn't taken yet (the seeder checks the database).</param>
@@ -131,8 +171,10 @@ public static class DemoDataPlan
         var nowLocal = LocalTime.FromUtc(nowUtc);
         var today = DateOnly.FromDateTime(nowLocal);
         var createdAt = nowUtc.AddDays(-200);
+        var returnLabel = BorrowRules.FormatTime(returnTime);
+        var students = people.StudentIds;
 
-        // ---------- Laboratories and equipment ----------
+        // ---------- Laboratories (Physics is closed on Sundays) and equipment ----------
         var owners = new Dictionary<string, string?> { ["phy"] = people.PhysicsOrgId, ["robo"] = people.RoboticsOrgId, ["cl4"] = null };
         var labs = new Dictionary<string, Laboratory>();
         foreach (var s in LabSeeds)
@@ -140,7 +182,8 @@ public static class DemoDataPlan
             var lab = new Laboratory
             {
                 Name = s.Name, Code = uniqueCode(s.Code), Location = s.Location, Description = s.Description,
-                OrganizationId = owners[s.Key], CreatedAt = createdAt
+                OrganizationId = owners[s.Key], CreatedAt = createdAt,
+                ClosedWeekdays = s.Key == "phy" ? LabCalendarRules.Mask([DayOfWeek.Sunday]) : 0
             };
             labs[s.Key] = lab;
             bundle.Labs.Add(lab);
@@ -158,17 +201,25 @@ public static class DemoDataPlan
             bundle.Equipment.Add(item);
             (itemsByLab.TryGetValue(s.Lab, out var list) ? list : itemsByLab[s.Lab] = new List<Equipment>()).Add(item);
         }
+        Equipment Item(string name) => bundle.Equipment.First(e => e.Name == name);
 
         // ---------- helpers ----------
         DateTime At(DateOnly day, int hour, int minute) => LocalTime.ToUtc(day.ToDateTime(new TimeOnly(hour, minute)));
         DateTime NotFuture(DateTime utc) => utc > nowUtc ? nowUtc.AddMinutes(-5) : utc;
         string DeciderFor(string labKey) => owners[labKey] ?? people.AdminId;
+        bool ClosedOn(string labKey, DateOnly day) => LabCalendarRules.IsClosedWeekday(labs[labKey].ClosedWeekdays, day.DayOfWeek);
         var labKeys = new[] { "phy", "robo", "cl4" };
 
-        BorrowRequest NewRequest(string labKey, string borrowerId, BorrowerType type, DateOnly day, DateTime requestedAt)
+        void Notify(string userId, NotificationType type, BorrowRequest? r, DateTime at, string title, string message) =>
+            bundle.Notifications.Add(new Notification
+            {
+                UserId = userId, Type = type, BorrowRequest = r, CreatedAt = at, ReadAt = at < nowUtc.AddDays(-2) ? at.AddHours(1) : null,
+                Title = title, Message = message
+            });
+
+        BorrowRequest NewRequest(string labKey, string borrowerId, BorrowerType type, DateOnly day, DateTime requestedAt,
+                                 params (string Item, int Qty)[] lines)
         {
-            var lendable = itemsByLab[labKey].Where(e => e.Condition is EquipmentCondition.Good or EquipmentCondition.NeedsRepair).ToList();
-            var count = Math.Min(lendable.Count, random.Next(1, 4));
             var request = new BorrowRequest
             {
                 BorrowerId = borrowerId,
@@ -180,171 +231,282 @@ public static class DemoDataPlan
                 RequestedAt = requestedAt,
                 UpdatedAt = requestedAt
             };
-            // Never ask for more than is on the shelf right now
-            foreach (var item in lendable.OrderBy(_ => random.Next()).Take(count))
+            if (lines.Length > 0)
+            {
+                foreach (var (name, qty) in lines)
+                    request.Items.Add(new BorrowRequestItem { Equipment = Item(name), Quantity = qty });
+                return request;
+            }
+            // Random items, never more than is on the shelf right now
+            var lendable = itemsByLab[labKey].Where(e => e.Condition is EquipmentCondition.Good or EquipmentCondition.NeedsRepair).ToList();
+            foreach (var item in lendable.OrderBy(_ => random.Next()).Take(Math.Min(lendable.Count, random.Next(1, 3))))
             {
                 var qty = Math.Min(item.AvailableQuantity, random.Next(1, 4));
-                if (qty >= 1)
-                    request.Items.Add(new BorrowRequestItem { Equipment = item, Quantity = qty });
+                if (qty >= 1) request.Items.Add(new BorrowRequestItem { Equipment = item, Quantity = qty });
             }
             if (request.Items.Count == 0)
-            {
-                var best = lendable.OrderByDescending(e => e.AvailableQuantity).First();
-                request.Items.Add(new BorrowRequestItem { Equipment = best, Quantity = 1 });
-            }
+                request.Items.Add(new BorrowRequestItem { Equipment = lendable.OrderByDescending(e => e.AvailableQuantity).First(), Quantity = 1 });
             return request;
         }
 
-        (string Id, BorrowerType Type, string LabKey) PickBorrower()
+        string Describe(IEnumerable<(string Name, int Qty)> lines) => ReturnRules.DescribeItems(lines.ToList());
+        string Items(BorrowRequest r) => Describe(r.Items.Select(i => (i.Equipment!.Name, i.Quantity)));
+
+        void Approve(BorrowRequest r, string labKey, DateTime at, bool withCode = false)
         {
-            // Mostly students; sometimes an organization borrowing from ANOTHER lab.
-            if (random.Next(6) == 0)
-            {
-                var org = random.Next(2) == 0 ? (people.PhysicsOrgId, "phy") : (people.RoboticsOrgId, "robo");
-                var otherLabs = labKeys.Where(k => k != org.Item2).ToArray();
-                return (org.Item1, BorrowerType.Organization, otherLabs[random.Next(otherLabs.Length)]);
-            }
-            return (people.StudentIds[random.Next(people.StudentIds.Count)], BorrowerType.Student, labKeys[random.Next(labKeys.Length)]);
+            r.Status = BorrowRequestStatus.Approved; r.DecidedAt = at; r.DecidedById = DeciderFor(labKey); r.UpdatedAt = at;
+            if (withCode) r.PickUpCode = ReturnCheckRules.NewPickUpCode();
         }
 
-        void Approve(BorrowRequest r, string labKey, DateTime at) { r.Status = BorrowRequestStatus.Approved; r.DecidedAt = at; r.DecidedById = DeciderFor(labKey); r.UpdatedAt = at; }
-
-        // Stock goes down when items are picked up and back up when they are returned.
-        void Return(BorrowRequest r, DateTime at)
-        {
-            r.Status = BorrowRequestStatus.Returned; r.ReturnedAt = at; r.UpdatedAt = at;
-            foreach (var line in r.Items) line.Equipment!.AvailableQuantity += line.Quantity;
-        }
-
+        // Stock goes down at pick-up and back up when things come back fine (damaged units go to In repair)
         void Release(BorrowRequest r, DateTime at)
         {
             r.Status = BorrowRequestStatus.Borrowed; r.ReleasedAt = at; r.UpdatedAt = at;
             foreach (var line in r.Items) line.Equipment!.AvailableQuantity -= line.Quantity;
-            bundle.Notifications.Add(new Notification
-            {
-                UserId = r.BorrowerId, Type = NotificationType.ReturnDeadline, BorrowRequest = r, CreatedAt = at,
-                Title = $"Return by {BorrowRules.FormatTime(returnTime)} today",
-                Message = $"You picked up {Describe(r)}. Please return everything before {BorrowRules.FormatTime(returnTime)} today."
-            });
+            Notify(r.BorrowerId, NotificationType.ReturnDeadline, r, at, $"Return by {returnLabel} today",
+                $"You picked up {Items(r)}. Please return everything before {returnLabel} today ({RefToken}).");
         }
 
-        // ---------- History: past months, all finished ----------
-        for (var monthsAgo = 5; monthsAgo >= 0; monthsAgo--)
+        // The lab records what came back: (item, fine, damaged). Anything not listed stays out.
+        void RecordReturn(BorrowRequest r, string labKey, DateTime at, string? note, params (string Item, int Good, int Damaged)[] parts)
         {
-            var month = new DateOnly(today.Year, today.Month, 1).AddMonths(-monthsAgo);
-            var lastDay = monthsAgo == 0 ? today.AddDays(-2) : month.AddMonths(1).AddDays(-1);
-            if (lastDay < month) continue; // first days of the current month
-            var perMonth = 4 + random.Next(0, 7) + (6 - monthsAgo); // gentle upward trend
-
-            for (var n = 0; n < perMonth; n++)
+            var lines = new List<ReturnLine>();
+            foreach (var (name, good, damaged) in parts)
             {
-                var day = month.AddDays(random.Next(0, lastDay.DayNumber - month.DayNumber + 1));
-                var (borrowerId, type, labKey) = PickBorrower();
-                var requested = At(day.AddDays(-random.Next(0, 3)), 7 + random.Next(0, 4), random.Next(0, 60));
-                var r = NewRequest(labKey, borrowerId, type, day, requested);
-                var roll = random.Next(100);
+                var line = r.Items.First(i => i.Equipment!.Name == name);
+                var outstanding = ReturnCheckRules.Outstanding(line.Quantity, line.ReturnedQuantity, line.DamagedQuantity, line.MissingQuantity);
+                lines.Add(new ReturnLine(0, name, outstanding, good, damaged, 0));
+                line.ReturnedQuantity += good;
+                line.DamagedQuantity += damaged;
+                line.Equipment!.AvailableQuantity += good;
+                line.Equipment.InRepairQuantity += damaged;
+            }
+            var summary = ReturnCheckRules.Describe(lines);
+            bundle.ReturnRecords.Add(new ReturnRecord
+            {
+                BorrowRequest = r, RecordedAt = at, RecordedById = DeciderFor(labKey),
+                GoodUnits = parts.Sum(p => p.Good), DamagedUnits = parts.Sum(p => p.Damaged), Summary = summary, Note = note
+            });
+            r.UpdatedAt = at;
 
-                if (roll < 8)
+            var stillOut = r.Items.Where(i => ReturnCheckRules.Outstanding(i.Quantity, i.ReturnedQuantity, i.DamagedQuantity, i.MissingQuantity) > 0).ToList();
+            var labName = labs[labKey].Name;
+            if (stillOut.Count == 0)
+            {
+                r.Status = BorrowRequestStatus.Returned; r.ReturnedAt = at;
+                var late = at > r.DueAtUtc;
+                if (parts.Any(p => p.Damaged > 0))
+                    Notify(r.BorrowerId, NotificationType.RequestUpdate, r, at, "Return recorded, with a problem",
+                        $"{labName} recorded {RefToken}: {summary}. Note: {note}");
+                else
+                    Notify(r.BorrowerId, NotificationType.RequestUpdate, r, at, "Items returned",
+                        $"{labName} recorded the return of {Items(r)} ({RefToken}), {(late ? "late" : "on time")}. Thank you!");
+            }
+            else
+            {
+                var outText = Describe(stillOut.Select(i => (i.Equipment!.Name,
+                    ReturnCheckRules.Outstanding(i.Quantity, i.ReturnedQuantity, i.DamagedQuantity, i.MissingQuantity))));
+                Notify(r.BorrowerId, NotificationType.RequestUpdate, r, at, "Part of your items returned",
+                    $"{labName} recorded {RefToken}: {summary}. Still out: {outText}. Please return it by {returnLabel}.");
+            }
+        }
+
+        void ReturnAll(BorrowRequest r, string labKey, DateTime at) =>
+            RecordReturn(r, labKey, at, null, r.Items.Select(i => (i.Equipment!.Name, i.Quantity, 0)).ToArray());
+
+        // ---------- History: about 5 requests a month for the last four months, all finished ----------
+        var outcome = 0;
+        var firstMonth = new DateOnly(today.Year, today.Month, 1).AddMonths(-4);
+        for (var month = firstMonth; month <= today; month = month.AddMonths(1))
+        {
+            var lastDay = month.AddMonths(1).AddDays(-1);
+            if (lastDay >= today.AddDays(-2)) lastDay = today.AddDays(-2);
+            if (lastDay < month) continue;
+            var perMonth = Math.Max(1, (int)Math.Round(5.0 * (lastDay.Day) / DateTime.DaysInMonth(month.Year, month.Month)));
+
+            for (var n = 0; n < perMonth && outcome < PastOutcomes.Length; n++)
+            {
+                // Mostly students; now and then an organization borrowing from another lab
+                string borrowerId; BorrowerType type; string labKey;
+                if (n == 2 && month.Month % 2 == 0)
                 {
-                    r.Status = BorrowRequestStatus.Rejected;
-                    r.DecidedAt = requested.AddMinutes(30 + random.Next(0, 90));
-                    r.DecidedById = DeciderFor(labKey);
-                    r.DecisionNote = RejectReasons[random.Next(RejectReasons.Length)];
-                    r.UpdatedAt = r.DecidedAt.Value;
-                }
-                else if (roll < 14)
-                {
-                    r.Status = BorrowRequestStatus.Cancelled;
-                    r.CancelledAt = requested.AddMinutes(20 + random.Next(0, 60));
-                    r.UpdatedAt = r.CancelledAt.Value;
+                    var physicsBorrows = random.Next(2) == 0;
+                    (borrowerId, labKey) = physicsBorrows ? (people.PhysicsOrgId, "cl4") : (people.RoboticsOrgId, "phy");
+                    type = BorrowerType.Organization;
                 }
                 else
                 {
-                    Approve(r, labKey, requested.AddMinutes(20 + random.Next(0, 60)));
-                    var pickUp = At(day, 9 + random.Next(0, 4), random.Next(0, 60));
-                    var released = pickUp > r.DecidedAt!.Value ? pickUp : r.DecidedAt.Value.AddMinutes(10);
-                    Release(r, released);
-                    var late = random.Next(10) == 0;
-                    var returned = late
-                        ? r.DueAtUtc.AddMinutes(10 + random.Next(0, 90))
-                        : At(day, 14 + random.Next(0, 6), random.Next(0, 50));
-                    if (returned >= r.DueAtUtc.AddMinutes(-60))
-                        r.ReminderSentAt = r.DueAtUtc.AddMinutes(-60);
-                    if (late)
-                        r.OverdueNoticeSentAt = r.DueAtUtc.AddMinutes(1);
-                    Return(r, returned);
+                    (borrowerId, type, labKey) = (students[random.Next(students.Count)], BorrowerType.Student, labKeys[random.Next(labKeys.Length)]);
+                }
+
+                var day = month.AddDays(random.Next(0, lastDay.DayNumber - month.DayNumber + 1));
+                while (day.DayOfWeek == DayOfWeek.Sunday || ClosedOn(labKey, day)) day = day.AddDays(-1); // no borrowing on Sundays
+                var requested = At(day, 7 + random.Next(0, 3), random.Next(0, 60));
+                var r = NewRequest(labKey, borrowerId, type, day, requested);
+                var decided = requested.AddMinutes(20 + random.Next(0, 60));
+
+                switch (PastOutcomes[outcome++])
+                {
+                    case Past.Rejected:
+                        r.Status = BorrowRequestStatus.Rejected;
+                        r.DecidedAt = decided; r.DecidedById = DeciderFor(labKey); r.UpdatedAt = decided;
+                        r.DecisionNote = RejectReasons[random.Next(RejectReasons.Length)];
+                        Notify(r.BorrowerId, NotificationType.RequestUpdate, r, decided, "Request not approved",
+                            $"{RefToken} for {Items(r)} from {labs[labKey].Name} was not approved: {r.DecisionNote}");
+                        break;
+                    case Past.CancelledByStudent:
+                        r.Status = BorrowRequestStatus.Cancelled;
+                        r.CancelledAt = requested.AddMinutes(15); r.UpdatedAt = r.CancelledAt.Value;
+                        break;
+                    case Past.Expired:
+                        Approve(r, labKey, decided);
+                        r.Status = BorrowRequestStatus.Cancelled;
+                        r.CancelledAt = r.DueAtUtc; r.UpdatedAt = r.DueAtUtc;
+                        r.DecisionNote = BorrowWorkflowRules.ExpiredNote(returnLabel);
+                        Notify(r.BorrowerId, NotificationType.RequestUpdate, r, r.DueAtUtc, "Request expired",
+                            $"{RefToken} for {Items(r)} from {labs[labKey].Name} wasn't picked up by {returnLabel}, so it was closed. You can request again tomorrow.");
+                        break;
+                    default:
+                        Approve(r, labKey, decided);
+                        var pickUp = At(day, 9 + random.Next(0, 3), random.Next(0, 60));
+                        Release(r, pickUp > decided ? pickUp : decided.AddMinutes(10));
+                        var late = PastOutcomes[outcome - 1] == Past.ReturnedLate;
+                        var returned = late ? r.DueAtUtc.AddMinutes(25 + random.Next(0, 60)) : At(day, 14 + random.Next(0, 5), random.Next(0, 50));
+                        if (returned >= r.DueAtUtc.AddMinutes(-60)) r.ReminderSentAt = r.DueAtUtc.AddMinutes(-60);
+                        if (late) r.OverdueNoticeSentAt = r.DueAtUtc.AddMinutes(1);
+                        ReturnAll(r, labKey, returned);
+                        break;
                 }
                 bundle.Requests.Add(r);
             }
         }
 
-        // ---------- Yesterday: one request still not returned (overdue) ----------
+        // ---------- Overdue: borrowed on the last open day before today, still not returned ----------
         {
             var day = today.AddDays(-1);
-            var r = NewRequest("phy", people.StudentIds[2], BorrowerType.Student, day, At(day, 12, 40));
+            while (ClosedOn("phy", day)) day = day.AddDays(-1);
+            var r = NewRequest("phy", students[2], BorrowerType.Student, day, At(day, 12, 40), ("Digital Oscilloscope", 1), ("Vernier Caliper", 2));
             Approve(r, "phy", At(day, 13, 5));
             Release(r, At(day, 14, 0));
             r.ReminderSentAt = r.DueAtUtc.AddMinutes(-60);
             r.OverdueNoticeSentAt = r.DueAtUtc.AddMinutes(1);
-            AddNotice(r, NotificationType.ReturnReminder, r.ReminderSentAt.Value, $"Return by {BorrowRules.FormatTime(returnTime)} today",
-                $"Please return {Describe(r)} to {r.Laboratory!.Name} before {BorrowRules.FormatTime(returnTime)} today.");
-            AddNotice(r, NotificationType.Overdue, r.OverdueNoticeSentAt.Value, "Your borrowed items are overdue",
-                $"{Describe(r)} from {r.Laboratory!.Name} should have been returned by {BorrowRules.FormatTime(returnTime)}.");
-            bundle.Notifications.Add(new Notification
-            {
-                UserId = people.PhysicsOrgId, Type = NotificationType.Overdue, BorrowRequest = r, CreatedAt = r.OverdueNoticeSentAt.Value,
-                Title = "A request is overdue", Message = $"{Describe(r)} borrowed yesterday has not been returned."
-            });
+            Notify(r.BorrowerId, NotificationType.ReturnReminder, r, r.ReminderSentAt.Value, $"Return by {returnLabel} today",
+                $"Please return {Items(r)} to {labs["phy"].Name} before {returnLabel} today ({RefToken}).");
+            Notify(r.BorrowerId, NotificationType.Overdue, r, r.OverdueNoticeSentAt.Value, "Your borrowed items are overdue",
+                $"{Items(r)} from {labs["phy"].Name} should have been returned by {returnLabel}. Please return them as soon as possible ({RefToken}).");
+            Notify(people.PhysicsOrgId, NotificationType.Overdue, r, r.OverdueNoticeSentAt.Value, $"{RefToken} is overdue",
+                $"Luis Reyes has not returned {Items(r)} to {labs["phy"].Name} (due {returnLabel}).");
             bundle.Requests.Add(r);
         }
 
         // ---------- Today ----------
-        // Returned earlier today
-        foreach (var (student, lab) in new[] { (0, "cl4"), (3, "phy") })
+        // (A lab that is closed today gets its requests moved to Computer Laboratory 4.)
+        string Open(string labKey) => ClosedOn(labKey, today) ? "cl4" : labKey;
+
+        // Returned earlier today: one all fine, one with a damaged unit (goes to In repair)
         {
-            var r = NewRequest(lab, people.StudentIds[student], BorrowerType.Student, today, NotFuture(At(today, 7, 30)));
-            Approve(r, lab, NotFuture(At(today, 7, 50)));
+            var r = NewRequest("cl4", students[0], BorrowerType.Student, today, NotFuture(At(today, 7, 30)), ("Laptop", 1), ("HDMI Cable (3 m)", 1));
+            Approve(r, "cl4", NotFuture(At(today, 7, 50)));
             Release(r, NotFuture(At(today, 8, 10)));
-            Return(r, NotFuture(At(today, 11, 40)));
+            ReturnAll(r, "cl4", NotFuture(At(today, 11, 40)));
+            bundle.Requests.Add(r);
+        }
+        {
+            var lab = Open("phy");
+            var r = lab == "phy"
+                ? NewRequest(lab, students[3], BorrowerType.Student, today, NotFuture(At(today, 7, 35)), ("Compound Microscope", 2), ("Vernier Caliper", 1))
+                : NewRequest(lab, students[3], BorrowerType.Student, today, NotFuture(At(today, 7, 35)), ("Projector", 1), ("HDMI Cable (3 m)", 1));
+            Approve(r, lab, NotFuture(At(today, 7, 55)));
+            Release(r, NotFuture(At(today, 8, 20)));
+            var (first, second) = (r.Items.First(), r.Items.Last());
+            RecordReturn(r, lab, NotFuture(At(today, 11, 55)),
+                lab == "phy" ? "One eyepiece is cracked." : "The lens cover is cracked.",
+                (first.Equipment!.Name, first.Quantity - 1, 1), (second.Equipment!.Name, second.Quantity, 0));
             bundle.Requests.Add(r);
         }
 
-        // Out right now, due back tonight (the background service sends the reminder)
-        foreach (var (who, type, lab) in new[]
-                 {
-                     (people.StudentIds[0], BorrowerType.Student, "phy"),
-                     (people.StudentIds[1], BorrowerType.Student, "robo"),
-                     (people.RoboticsOrgId, BorrowerType.Organization, "cl4")
-                 })
+        // Out now, due back tonight
         {
-            var r = NewRequest(lab, who, type, today, NotFuture(At(today, 8, 15)));
+            // with a problem the student reported
+            var lab = Open("phy");
+            var r = lab == "phy"
+                ? NewRequest(lab, students[0], BorrowerType.Student, today, NotFuture(At(today, 8, 15)), ("Digital Multimeter", 2), ("Vernier Caliper", 1))
+                : NewRequest(lab, students[0], BorrowerType.Student, today, NotFuture(At(today, 8, 15)), ("Laptop", 1));
             Approve(r, lab, NotFuture(At(today, 8, 45)));
             Release(r, NotFuture(At(today, 9, 20)));
+            var reportedAt = NotFuture(At(today, 10, 5));
+            var item = r.Items.First().Equipment!;
+            var message = item.Name == "Digital Multimeter" ? "The probe is loose and the reading jumps." : "The battery drains in under an hour.";
+            bundle.ProblemReports.Add(new ProblemReport { BorrowRequest = r, Equipment = item, ReportedById = r.BorrowerId, Message = message, CreatedAt = reportedAt });
+            r.UpdatedAt = reportedAt;
+            Notify(DeciderFor(lab), NotificationType.ProblemReported, r, reportedAt, $"Problem reported on {RefToken}",
+                $"Juan Dela Cruz: {item.Name}: \u201c{message}\u201d");
+            bundle.Requests.Add(r);
+        }
+        {
+            // partly returned: the Arduino kits are back, the servos are still out
+            var r = NewRequest("robo", students[1], BorrowerType.Student, today, NotFuture(At(today, 8, 20)), ("Arduino Uno Starter Kit", 2), ("Servo Motor Pack", 3));
+            Approve(r, "robo", NotFuture(At(today, 8, 50)));
+            Release(r, NotFuture(At(today, 9, 30)));
+            RecordReturn(r, "robo", NotFuture(At(today, 12, 30)), null, ("Arduino Uno Starter Kit", 2, 0));
+            bundle.Requests.Add(r);
+        }
+        {
+            // an organization borrowing from another lab
+            var r = NewRequest("cl4", people.RoboticsOrgId, BorrowerType.Organization, today, NotFuture(At(today, 8, 25)), ("Projector", 1), ("HDMI Cable (3 m)", 2));
+            Approve(r, "cl4", NotFuture(At(today, 8, 55)));
+            Release(r, NotFuture(At(today, 9, 40)));
             bundle.Requests.Add(r);
         }
 
-        // Waiting for the lab: borrow later today, or tomorrow if it's already past the return time
+        // Waiting for the lab: today, or tomorrow if it's already late in the day
         var nextDay = TimeOnly.FromDateTime(nowLocal) < returnTime.AddHours(-1) ? today : today.AddDays(1);
-        foreach (var (student, lab, approve) in new[] { (4, "phy", false), (5, "robo", false), (1, "cl4", true), (2, "robo", true) })
+        string OpenOn(string labKey) => ClosedOn(labKey, nextDay) ? "cl4" : labKey;
         {
-            var r = NewRequest(lab, people.StudentIds[student], BorrowerType.Student, nextDay, nowUtc.AddMinutes(-(40 + student * 7)));
-            if (approve) Approve(r, lab, nowUtc.AddMinutes(-(10 + student)));
-            bundle.Requests.Add(r);
+            // approved, with pick-up codes (to hand out)
+            foreach (var (student, lab, lines) in new[]
+                     {
+                         (5, OpenOn("robo"), new[] { ("Servo Motor Pack", 2), ("Arduino Uno Starter Kit", 1) }),
+                         (1, "cl4", new[] { ("Laptop", 2) })
+                     })
+            {
+                var items = itemsByLab[lab].Any(e => e.Name == lines[0].Item1) ? lines : new[] { ("Laptop", 1) };
+                var r = NewRequest(lab, students[student], BorrowerType.Student, nextDay, nowUtc.AddMinutes(-(50 + student * 6)), items);
+                Approve(r, lab, nowUtc.AddMinutes(-(15 + student)), withCode: true);
+                Notify(r.BorrowerId, NotificationType.RequestUpdate, r, r.DecidedAt!.Value, "Request approved",
+                    $"{RefToken}: pick up {Items(r)} at {labs[lab].Name} ({labs[lab].Location}) today. " +
+                    $"Show pick-up code {ReturnCheckRules.FormatCode(r.PickUpCode!)} and return everything by {returnLabel}.");
+                bundle.Requests.Add(r);
+            }
+
+            // pending (to approve)
+            foreach (var (student, name, lab, lines) in new[]
+                     {
+                         (4, "Mark Garcia", OpenOn("phy"), new[] { ("Digital Multimeter", 1), ("Vernier Caliper", 2) }),
+                         (3, "Chloe Sanchez", OpenOn("robo"), new[] { ("Arduino Uno Starter Kit", 1) })
+                     })
+            {
+                var items = itemsByLab[lab].Any(e => e.Name == lines[0].Item1) ? lines : new[] { ("HDMI Cable (3 m)", 1) };
+                var r = NewRequest(lab, students[student], BorrowerType.Student, nextDay, nowUtc.AddMinutes(-(20 + student * 4)), items);
+                Notify(DeciderFor(lab), NotificationType.NewRequest, r, r.RequestedAt, $"New request {RefToken}",
+                    $"{name} asks for {Items(r)} from {labs[lab].Name} today. Purpose: {r.Purpose}");
+                bundle.Requests.Add(r);
+            }
         }
+
+        // ---------- Closed days: upcoming school holidays and a Robotics Lab inventory day ----------
+        foreach (var (month, dayOfMonth, name) in Holidays)
+        {
+            var date = new DateOnly(today.Year, month, dayOfMonth);
+            if (date <= today) date = date.AddYears(1);
+            if (date > today.AddDays(60)) continue; // only the ones coming up soon
+            bundle.ClosedDays.Add(new ClosedDay { LaboratoryId = null, Date = date, Reason = name, CreatedAt = nowUtc.AddDays(-3) });
+        }
+        var inventory = today.AddDays(4);
+        bundle.ClosedDays.Add(new ClosedDay { Laboratory = labs["robo"], Date = inventory, Reason = "Inventory count", CreatedAt = nowUtc.AddDays(-2) });
 
         // BR numbers follow the order requests were made
         bundle.Requests.Sort((a, b) => a.RequestedAt.CompareTo(b.RequestedAt));
         return bundle;
-
-        void AddNotice(BorrowRequest r, NotificationType type, DateTime at, string title, string message) =>
-            bundle.Notifications.Add(new Notification { UserId = r.BorrowerId, Type = type, BorrowRequest = r, CreatedAt = at, Title = title, Message = message });
-    }
-
-    private static string Describe(BorrowRequest r)
-    {
-        var lines = r.Items.ToList();
-        if (lines.Count == 0) return "your items";
-        var more = lines.Count > 1 ? $" and {lines.Count - 1} more {(lines.Count == 2 ? "item" : "items")}" : "";
-        return $"{lines[0].Equipment!.Name} ×{lines[0].Quantity}{more}";
     }
 }

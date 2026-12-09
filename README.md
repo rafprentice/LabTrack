@@ -162,6 +162,12 @@ powershell -ExecutionPolicy Bypass -File .\scripts\run.ps1 -Demo
 | Organization | robotics.club@labtrack.local | Demo@12345 |
 | Student | juan.delacruz@labtrack.local (ID 26857575) | Demo@12345 |
 
+Start over with only the demo data (stop the app first; your old database is kept in LabTrack/backups):
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\reset-demo.ps1
+```
+
 More details: docs/BORROW-REQUESTS.md
 
 ## Modules

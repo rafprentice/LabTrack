@@ -123,20 +123,25 @@ public class BorrowRulesTests
         Assert.Equal("45 min late", steps[^1].Detail);
     }
 
-    [Fact]
-    public void DemoData_IsConsistent()
+    [Theory]
+    [InlineData("2026-12-08T06:30:00Z")] // Tuesday 2:30 PM in the Philippines
+    [InlineData("2026-12-09T21:10:00Z")] // Thursday 5:10 AM (before the lab opens)
+    [InlineData("2026-12-10T13:30:00Z")] // Thursday 9:30 PM (after the return time)
+    [InlineData("2026-12-13T02:00:00Z")] // Sunday 10:00 AM (Physics Laboratory is closed)
+    public void DemoData_IsConsistent(string nowText)
     {
         var people = new DemoDataPlan.People("admin", "org-physics", "org-robotics", ["s1", "s2", "s3", "s4", "s5", "s6"]);
-        var now = new DateTime(2026, 12, 8, 6, 30, 0, DateTimeKind.Utc); // 2:30 PM in the Philippines
+        var now = DateTime.Parse(nowText, null, System.Globalization.DateTimeStyles.AdjustToUniversal | System.Globalization.DateTimeStyles.AssumeUniversal);
         var bundle = DemoDataPlan.Build(now, NinePm, people, code => code);
 
-        // Stock: available = total - units out on borrowed requests, never negative
+        // Stock: Total = Available + In repair + units still out on borrowed requests, never negative
         foreach (var item in bundle.Equipment)
         {
             var out_ = bundle.Requests.Where(r => r.Status == BorrowRequestStatus.Borrowed)
-                .SelectMany(r => r.Items).Where(i => i.Equipment == item).Sum(i => i.Quantity);
+                .SelectMany(r => r.Items).Where(i => i.Equipment == item)
+                .Sum(i => ReturnCheckRules.Outstanding(i.Quantity, i.ReturnedQuantity, i.DamagedQuantity, i.MissingQuantity));
             Assert.True(item.AvailableQuantity >= 0);
-            Assert.Equal(item.TotalQuantity - out_, item.AvailableQuantity);
+            Assert.Equal(item.TotalQuantity, item.AvailableQuantity + item.InRepairQuantity + out_);
         }
 
         foreach (var r in bundle.Requests)
@@ -144,14 +149,48 @@ public class BorrowRulesTests
             Assert.NotEmpty(r.Items);
             Assert.All(r.Items, i => Assert.Same(r.Laboratory, i.Equipment!.Laboratory)); // one lab per request
             Assert.All(r.Items, i => Assert.True(i.Quantity >= 1));                        // database check constraint
+            Assert.All(r.Items, i => Assert.True(i.ReturnedQuantity + i.DamagedQuantity + i.MissingQuantity <= i.Quantity));
             Assert.Equal(r.Items.Count, r.Items.Select(i => i.Equipment).Distinct().Count()); // unique (request, equipment) index
             Assert.Equal(BorrowRules.DueAtUtc(r.BorrowDate, NinePm), r.DueAtUtc);
             Assert.True(r.RequestedAt <= now);
+            // nobody borrows from a lab on its weekly closed day or a closed date
+            Assert.False(LabTrack.Services.Inventory.LabCalendarRules.IsClosedWeekday(r.Laboratory!.ClosedWeekdays, r.BorrowDate.DayOfWeek));
+            Assert.DoesNotContain(bundle.ClosedDays, c => c.Date == r.BorrowDate && (c.LaboratoryId == null && c.Laboratory == null || c.Laboratory == r.Laboratory));
         }
 
-        // Every status is represented, and exactly one borrowed request is already overdue
+        // Every status is represented; approvals waiting for pick-up have a code
         foreach (var status in Enum.GetValues<BorrowRequestStatus>())
             Assert.Contains(bundle.Requests, r => r.Status == status);
-        Assert.Single(bundle.Requests, r => BorrowRules.IsOverdue(r.Status, r.DueAtUtc, now));
+        Assert.All(bundle.Requests.Where(r => r.Status == BorrowRequestStatus.Approved), r => Assert.NotNull(r.PickUpCode));
+        Assert.InRange(bundle.Requests.Count, 25, 40); // small, but enough for every page
+    }
+
+    [Fact]
+    public void DemoData_ShowsEveryFeature()
+    {
+        var people = new DemoDataPlan.People("admin", "org-physics", "org-robotics", ["s1", "s2", "s3", "s4", "s5", "s6"]);
+        var now = new DateTime(2026, 12, 8, 6, 30, 0, DateTimeKind.Utc); // 2:30 PM in the Philippines
+        var bundle = DemoDataPlan.Build(now, NinePm, people, code => code);
+        var borrowed = bundle.Requests.Where(r => r.Status == BorrowRequestStatus.Borrowed).ToList();
+
+        Assert.Single(bundle.Requests, r => BorrowRules.IsOverdue(r.Status, r.DueAtUtc, now));                 // Overdue
+        Assert.Contains(borrowed, r => r.Items.Any(i => i.ReturnedQuantity > 0));                              // partly returned
+        Assert.Contains(bundle.ReturnRecords, x => x.DamagedUnits > 0 && !string.IsNullOrEmpty(x.Note));         // damaged, with a note
+        Assert.Contains(bundle.Equipment, e => e.InRepairQuantity > 0);                                         // In repair
+        Assert.Contains(bundle.Requests, r => BorrowWorkflowRules.WhoCancelled(r.DecisionNote) == CancelledBy.Expired && r.Status == BorrowRequestStatus.Cancelled);
+        var problem = Assert.Single(bundle.ProblemReports);
+        Assert.Equal(BorrowRequestStatus.Borrowed, problem.BorrowRequest!.Status);                              // "Something wrong?" while out
+        Assert.Contains(problem.BorrowRequest.Items, i => i.Equipment == problem.Equipment);
+        Assert.Contains(bundle.Labs, l => l.ClosedWeekdays != 0);                                               // closed on Sundays
+        Assert.Contains(bundle.ClosedDays, c => c.LaboratoryId == null && c.Laboratory == null);                // school holiday
+        Assert.Contains(bundle.ClosedDays, c => c.Laboratory != null);                                          // a lab's own date
+        Assert.All(bundle.ClosedDays, c => Assert.True(c.Date > DateOnly.FromDateTime(now.AddHours(8))));      // nothing closed today
+
+        // Notification texts get the request numbers once the requests are saved
+        for (var i = 0; i < bundle.Requests.Count; i++) bundle.Requests[i].Id = i + 1;
+        Assert.Contains(bundle.Notifications, n => n.Title.Contains(DemoDataPlan.RefToken) || n.Message.Contains(DemoDataPlan.RefToken));
+        DemoDataPlan.FillReferences(bundle.Notifications);
+        Assert.DoesNotContain(bundle.Notifications, n => n.Title.Contains(DemoDataPlan.RefToken) || n.Message.Contains(DemoDataPlan.RefToken));
+        Assert.Contains(bundle.Notifications, n => n.Title.StartsWith("Problem reported on BR-0"));
     }
 }

@@ -49,12 +49,16 @@ Set its condition to Damaged or Under Maintenance to stop lending it.
 
 ## Demo data (Development only)
 
+Start over with only the demo data (stop the app first; your old database is copied to `LabTrack/backups`):
+
 ```powershell
-powershell -ExecutionPolicy Bypass -File .\scripts\run.ps1 -Demo
+powershell -ExecutionPolicy Bypass -File .\scripts\reset-demo.ps1
 ```
 
-Loads once: 2 organizations, 6 students, 3 laboratories, 10 equipment items and about 75 borrow requests over the
-last six months in every status. Password for all demo accounts: **Demo@12345**.
+`run.ps1 -Demo` loads the same data into the database you already have (once).
+
+Small, but something for every page: 2 organizations, 6 students, 3 laboratories, 10 equipment items and about
+30 borrow requests (about 5 a month for the last four months, plus today's). Password for all demo accounts: **Demo@12345**.
 
 | Role | Email |
 |---|---|
@@ -62,4 +66,16 @@ last six months in every status. Password for all demo accounts: **Demo@12345**.
 | Organization | `robotics.club@labtrack.local` (runs Robotics Lab) |
 | Student | `juan.delacruz@labtrack.local` (ID 26857575), `maria.santos@labtrack.local`, `luis.reyes@labtrack.local`, `chloe.sanchez@labtrack.local`, `mark.garcia@labtrack.local`, `ana.ramos@labtrack.local` |
 
-To start over: stop the app, delete `LabTrack/app.db`, and run with `-Demo` again.
+What there is to show:
+
+| Where | Demo data |
+|---|---|
+| Today (Physics Society) | 1 request to approve (Mark), 1 overdue since yesterday (Luis), 1 out now with a reported problem (Juan: "The probe is loose"), 1 returned today with a damaged microscope |
+| Today (Robotics Club) | 1 to approve (Chloe), 1 to hand out with a pick-up code (Ana), 1 partly returned (Maria: Arduino kits back, servos still out) |
+| Today (Admin) | Computer Laboratory 4: 1 to hand out (Maria), 1 out now (Robotics Club borrowing), 1 returned today |
+| Student dashboard | Ana: pick-up code to show; Juan: items out, "Something wrong?"; Luis: overdue |
+| Equipment | Compound Microscope: 1 in repair; Soldering Station under maintenance; Digital Oscilloscope needs repair |
+| Reports | August to today: returned (some late), not approved, cancelled, expired |
+| Closed days | Physics Laboratory closed on Sundays; upcoming school holidays; a Robotics Lab inventory day |
+
+A lab that is closed on the day you load the data gets its requests for today moved to Computer Laboratory 4.
