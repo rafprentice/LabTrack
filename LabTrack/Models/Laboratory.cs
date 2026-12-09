@@ -31,5 +31,11 @@ public class Laboratory
 
     public DateTime CreatedAt { get; set; }
 
+    /// <summary>
+    /// Days of the week the lab is always closed, one bit per day: 1 &lt;&lt; (int)DayOfWeek
+    /// (1 = Sunday, 64 = Saturday). 0 = open every day. See LabCalendarRules.
+    /// </summary>
+    public int ClosedWeekdays { get; set; }
+
     public ICollection<Equipment> Equipment { get; set; } = new List<Equipment>();
 }

@@ -1,0 +1,214 @@
+@model LabTrack.ViewModels.Borrowing.BorrowSlipViewModel
+@using System.Globalization
+@using LabTrack.Helpers
+@using LabTrack.Models
+@using LabTrack.Services.Accounts
+@using LabTrack.Services.Borrowing
+@using LabTrack.ViewModels.Admin
+@inject Microsoft.Extensions.Options.IOptions<PrivacyOptions> PrivacySettings
+@*
+    The printable borrow slip, for laboratories that want paper.
+    /Student/Requests/12/Slip  the borrower's copy (shows the pick-up code while it can be used)
+    /BorrowRequests/Slip/12    the laboratory's copy (never shows the code)
+    One A4 page. "Print or save as PDF" opens the browser's print window, where "Save as PDF" makes the PDF.
+*@
+@{
+    Layout = null;
+    var r = Model.Request;
+    var inv = CultureInfo.InvariantCulture;
+    string When(DateTime? utc) => utc is DateTime d ? LocalTime.FromUtc(d).ToString("MMM dd, yyyy h:mm tt", inv) : "—";
+    var dueLocal = LocalTime.FromUtc(r.DueAtUtc);
+    var isOrg = r.BorrowerType == BorrowerType.Organization;
+    var anyBack = r.Items.Any(i => i.ReturnedQuantity + i.DamagedQuantity + i.MissingQuantity > 0);
+    var approvedAt = r.SavedStatus == BorrowRequestStatus.Rejected ? null : r.DecidedAt;
+    var statusCss = r.Status switch
+    {
+        BorrowStatus.Overdue => "border-rose-300 text-rose-700",
+        BorrowStatus.Returned => "border-emerald-300 text-emerald-700",
+        BorrowStatus.Borrowed => "border-amber-300 text-amber-700",
+        _ => "border-blue-300 text-royal"
+    };
+}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="robots" content="noindex" />
+    <title>@BorrowSlipRules.Title(r.ReferenceNo)</title>
+    <link rel="stylesheet" href="~/css/labtrack.css" asp-append-version="true" />
+    <style>
+        @@page { size: A4; margin: 12mm; }
+        @@media print { html, body { background: #fff !important; } }
+    </style>
+</head>
+<body class="bg-[#e8eef9] font-sans text-slate-800 antialiased print:bg-white">
+
+    @* ---------- Toolbar (not printed) ---------- *@
+    <div class="sticky top-0 z-10 border-b border-slate-200 bg-white/90 backdrop-blur print:hidden">
+        <div class="mx-auto flex max-w-[210mm] flex-wrap items-center justify-between gap-3 px-4 py-3">
+            <a href="@Model.BackUrl" class="inline-flex items-center gap-1.5 text-sm font-semibold text-royal hover:text-royal-dark">
+                @Icons.Render("arrow-left", "size-4") Back to @r.ReferenceNo
+            </a>
+            <button type="button" onclick="window.print()" class="lt-btn-primary" data-print-slip>
+                @Icons.Render("printer", "size-4") Print or save as PDF
+            </button>
+        </div>
+    </div>
+
+    <main class="mx-auto my-0 max-w-[210mm] bg-white px-5 py-6 shadow-xl sm:my-6 sm:px-12 sm:py-8 shadow-blue-900/10 print:m-0 print:max-w-none print:p-0 print:shadow-none" data-slip>
+
+        @* ---------- Heading ---------- *@
+        <header class="flex flex-col gap-3 border-b-2 sm:flex-row sm:items-start sm:justify-between sm:gap-6 border-slate-900 pb-4">
+            <div>
+                <p class="text-xs font-semibold uppercase tracking-[0.2em] text-slate-500">@PrivacySettings.Value.SchoolName</p>
+                <h1 class="mt-1 text-2xl font-bold tracking-tight text-slate-900">Equipment borrow slip</h1>
+                <p class="mt-0.5 text-sm text-slate-500">LabTrack · @(Model.ForBorrower ? "Borrower's copy" : "Laboratory copy")</p>
+            </div>
+            <div class="flex items-center gap-3 sm:block sm:text-right">
+                <p class="whitespace-nowrap font-mono text-2xl font-bold text-slate-900">@r.ReferenceNo</p>
+                <p class="mt-1 inline-block rounded-md border px-2 py-0.5 text-xs font-bold uppercase tracking-wider @statusCss">@r.Status</p>
+            </div>
+        </header>
+
+        @if (Model.ShowCode)
+        {
+            <section class="mt-5 flex flex-col gap-2 rounded-xl border-2 border-dashed border-emerald-400 px-5 py-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4" aria-label="Pick-up code">
+                <div>
+                    <p class="text-sm font-bold text-slate-900">Pick-up code</p>
+                    <p class="text-xs text-slate-500">The lab types it in before handing the items over. Keep this slip to yourself until then.</p>
+                </div>
+                <p class="shrink-0 whitespace-nowrap font-mono text-3xl font-bold tracking-[0.2em] text-emerald-800" data-slip-code>@ReturnCheckRules.FormatCode(r.PickUpCode!)</p>
+            </section>
+        }
+
+        @* ---------- Who and where ---------- *@
+        <section class="mt-5 grid grid-cols-1 gap-5 text-sm sm:grid-cols-2 sm:gap-6">
+            <div>
+                <h2 class="border-b border-slate-200 pb-1 text-[11px] font-bold uppercase tracking-wider text-slate-500">Borrower</h2>
+                <dl class="mt-2 space-y-1">
+                    <div class="flex gap-2"><dt class="w-24 shrink-0 text-slate-500">Name</dt><dd class="font-semibold text-slate-900">@r.BorrowerName</dd></div>
+                    <div class="flex gap-2"><dt class="w-24 shrink-0 text-slate-500">@(isOrg ? "Charter code" : "Student ID")</dt><dd class="font-mono">@(r.BorrowerCode ?? "—")</dd></div>
+                    @if (!isOrg)
+                    {
+                        <div class="flex gap-2"><dt class="w-24 shrink-0 text-slate-500">Course</dt><dd>@(string.IsNullOrWhiteSpace(r.BorrowerCourse) ? "—" : r.BorrowerCourse)</dd></div>
+                    }
+                    <div class="flex gap-2"><dt class="w-24 shrink-0 text-slate-500">Email</dt><dd class="min-w-0 break-all">@(r.BorrowerEmail ?? "—")</dd></div>
+                    <div class="flex gap-2"><dt class="w-24 shrink-0 text-slate-500">Phone</dt><dd>@(string.IsNullOrWhiteSpace(r.BorrowerPhone) ? "—" : r.BorrowerPhone)</dd></div>
+                </dl>
+            </div>
+            <div>
+                <h2 class="border-b border-slate-200 pb-1 text-[11px] font-bold uppercase tracking-wider text-slate-500">Laboratory</h2>
+                <dl class="mt-2 space-y-1">
+                    <div class="flex gap-2"><dt class="w-24 shrink-0 text-slate-500">Laboratory</dt><dd class="font-semibold text-slate-900">@r.LaboratoryName <span class="font-mono text-xs font-normal text-slate-500">(@r.LaboratoryCode)</span></dd></div>
+                    <div class="flex gap-2"><dt class="w-24 shrink-0 text-slate-500">Room</dt><dd>@(r.LaboratoryLocation ?? "—")</dd></div>
+                    <div class="flex gap-2"><dt class="w-24 shrink-0 text-slate-500">Managed by</dt><dd>@(r.OrganizationName ?? "The Admin")</dd></div>
+                </dl>
+            </div>
+        </section>
+
+        @* ---------- Dates ---------- *@
+        <section class="mt-5 text-sm">
+            <h2 class="border-b border-slate-200 pb-1 text-[11px] font-bold uppercase tracking-wider text-slate-500">Schedule</h2>
+            <dl class="mt-2 grid grid-cols-2 gap-x-6 gap-y-2 sm:grid-cols-3">
+                <div><dt class="text-xs text-slate-500">Requested</dt><dd>@When(r.RequestedAt)</dd></div>
+                <div><dt class="text-xs text-slate-500">Borrow date</dt><dd>@DisplayFormat.Date(r.BorrowDate.ToDateTime(TimeOnly.MinValue))</dd></div>
+                <div><dt class="text-xs text-slate-500">Approved</dt><dd>@When(approvedAt)@(approvedAt is not null && r.DecidedByName is not null ? $" by {r.DecidedByName}" : "")</dd></div>
+                <div><dt class="text-xs text-slate-500">Picked up</dt><dd>@When(r.ReleasedAt)</dd></div>
+                <div>
+                    <dt class="text-xs text-slate-500">Return by</dt>
+                    <dd class="font-bold text-slate-900" data-slip-due>@dueLocal.ToString("h:mm tt", inv), @DisplayFormat.Date(dueLocal)</dd>
+                </div>
+                <div><dt class="text-xs text-slate-500">Returned</dt><dd>@When(r.ReturnedAt)</dd></div>
+            </dl>
+        </section>
+
+        @* ---------- Items ---------- *@
+        <section class="mt-5">
+            <h2 class="text-[11px] font-bold uppercase tracking-wider text-slate-500">Equipment · @r.TotalUnits @(r.TotalUnits == 1 ? "unit" : "units")</h2>
+            <table class="mt-2 w-full border-collapse text-sm">
+                <thead>
+                    <tr class="border-y border-slate-300 bg-slate-50 text-left text-xs text-slate-600 print:bg-transparent">
+                        <th class="w-8 px-2 py-1.5 font-semibold">#</th>
+                        <th class="px-2 py-1.5 font-semibold">Item</th>
+                        <th class="hidden px-2 py-1.5 font-semibold sm:table-cell">Category</th>
+                        <th class="w-14 px-2 py-1.5 text-right font-semibold">Qty</th>
+                        @if (anyBack)
+                        {
+                            <th class="w-14 px-2 py-1.5 text-right font-semibold">Back</th>
+                            <th class="w-16 px-2 py-1.5 text-right font-semibold">Damaged</th>
+                            <th class="w-16 px-2 py-1.5 text-right font-semibold">Missing</th>
+                        }
+                        <th class="w-16 px-2 py-1.5 text-center font-semibold">Checked</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @for (var n = 0; n < r.Items.Count; n++)
+                    {
+                        var i = r.Items[n];
+                        <tr class="break-inside-avoid border-b border-slate-200" data-slip-item>
+                            <td class="px-2 py-1.5 text-slate-500">@(n + 1)</td>
+                            <td class="px-2 py-1.5">
+                                <span class="font-semibold text-slate-900">@i.Name</span>
+                                @if (!string.IsNullOrEmpty(i.BrandModel)) { <span class="text-xs text-slate-500"> · @i.BrandModel</span> }
+                            </td>
+                            <td class="hidden px-2 py-1.5 text-slate-600 sm:table-cell">@i.CategoryName</td>
+                            <td class="px-2 py-1.5 text-right font-bold">@i.Quantity</td>
+                            @if (anyBack)
+                            {
+                                <td class="px-2 py-1.5 text-right">@i.ReturnedQuantity</td>
+                                <td class="px-2 py-1.5 text-right">@(i.DamagedQuantity == 0 ? "" : i.DamagedQuantity)</td>
+                                <td class="px-2 py-1.5 text-right">@(i.MissingQuantity == 0 ? "" : i.MissingQuantity)</td>
+                            }
+                            <td class="px-2 py-1.5 text-center"><span class="inline-block size-4 rounded-sm border border-slate-400 align-middle" aria-hidden="true"></span></td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </section>
+
+        @* ---------- Purpose and problems ---------- *@
+        <section class="mt-5 text-sm">
+            <h2 class="text-[11px] font-bold uppercase tracking-wider text-slate-500">Purpose</h2>
+            <p class="mt-1 whitespace-pre-line">@r.Purpose</p>
+        </section>
+
+        @if (r.Problems.Count > 0)
+        {
+            <section class="mt-4 text-sm">
+                <h2 class="text-[11px] font-bold uppercase tracking-wider text-slate-500">Problems the borrower reported</h2>
+                <ul class="mt-1 list-disc space-y-0.5 pl-5">
+                    @foreach (var p in r.Problems)
+                    {
+                        <li>@LocalTime.FromUtc(p.AtUtc).ToString("MMM dd h:mm tt", inv) · @(p.ItemName is null ? "" : $"{p.ItemName}: ")@p.Message</li>
+                    }
+                </ul>
+            </section>
+        }
+
+        <p class="mt-5 rounded-lg bg-slate-50 px-4 py-2.5 text-xs text-slate-600 print:border print:border-slate-300 print:bg-transparent">
+            Check every item before leaving the laboratory. Return everything to @(r.LaboratoryLocation ?? r.LaboratoryName) by
+            <strong>@dueLocal.ToString("h:mm tt", inv)</strong> on the same day. Report anything broken or missing to the laboratory
+            (in LabTrack: My Requests › @r.ReferenceNo › Something wrong?). The borrower is responsible for the items until they are returned.
+        </p>
+
+        @* ---------- Signatures ---------- *@
+        <section class="mt-10 grid grid-cols-1 gap-8 text-xs sm:grid-cols-3 text-slate-600 break-inside-avoid">
+            @foreach (var (label, who) in new[] { ("Released by", "Laboratory staff"), ("Received by", "Borrower"), ("Returned to", "Laboratory staff") })
+            {
+                <div>
+                    <div class="h-10 border-b border-slate-500"></div>
+                    <p class="mt-1 font-semibold text-slate-800">@label</p>
+                    <p>@who · signature over printed name</p>
+                    <p class="mt-3 border-b border-dotted border-slate-400 pb-0.5">Date and time:</p>
+                </div>
+            }
+        </section>
+
+        <footer class="mt-8 flex flex-col gap-1 border-t sm:flex-row sm:justify-between border-slate-200 pt-2 text-[10px] text-slate-400">
+            <span>Printed @r.NowLocal.ToString("MMM dd, yyyy h:mm tt", inv) from LabTrack</span>
+            <span>@PrivacySettings.Value.SchoolName · @r.ReferenceNo</span>
+        </footer>
+    </main>
+</body>
+</html>

@@ -68,6 +68,12 @@ public class ChangePasswordForm
     public string ConfirmPassword { get; set; } = string.Empty;
 }
 
+/// <summary>/Settings/FirstLogin: a temporary password must be replaced (and the privacy notice agreed to).</summary>
+public class FirstLoginForm : ChangePasswordForm
+{
+    public bool AgreeToPrivacy { get; set; }
+}
+
 public class SettingsViewModel
 {
     public SettingsRole Role { get; set; }

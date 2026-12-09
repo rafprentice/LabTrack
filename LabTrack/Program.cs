@@ -4,6 +4,7 @@ using LabTrack.Services;
 using LabTrack.Services.Accounts;
 using LabTrack.Services.Admin;
 using LabTrack.Services.Borrowing;
+using LabTrack.Services.Email;
 using LabTrack.Services.Inventory;
 using LabTrack.Services.Notifications;
 using LabTrack.Services.Reports;
@@ -42,12 +43,15 @@ builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddScoped<IUserDirectory, UserDirectory>();
 builder.Services.AddScoped<IPhotoStorage, LocalPhotoStorage>();
 builder.Services.AddScoped<ILaboratoryService, LaboratoryService>();
+builder.Services.AddScoped<ILabCalendarService, LabCalendarService>(); // school holidays and lab closed days
 builder.Services.AddScoped<IEquipmentService, EquipmentService>();
 builder.Services.AddScoped<IAdminDashboardService, AdminDashboardService>();
 
 // ---------- Accounts: Register page and the Admin's Users pages ----------
 builder.Services.AddScoped<IAccountRegistration, AccountRegistration>();
 builder.Services.AddScoped<IUserAdminService, UserAdminService>();
+// Who is responsible for the personal data (privacy notice, Register): appsettings.json "Privacy"
+builder.Services.Configure<PrivacyOptions>(builder.Configuration.GetSection(PrivacyOptions.Section));
 
 // ---------- Borrowing: same-day, return by 9:00 PM (change in appsettings.json "Borrowing") ----------
 builder.Services.Configure<BorrowingOptions>(builder.Configuration.GetSection(BorrowingOptions.Section));
@@ -71,6 +75,15 @@ builder.Services.AddScoped<IStudentPortalService, StudentPortalService>();
 
 // ---------- Request Equipment (students) and the laboratory's Approve / Reject / Picked up / Returned ----------
 builder.Services.AddScoped<IBorrowingWorkflow, BorrowingWorkflow>();
+
+// ---------- Email copies of important notifications (Gmail). Off until set up: docs/SHOULD-FEATURES.md ----------
+// appsettings.json "Email" has the settings; the Gmail address and App Password go in dotnet user-secrets.
+builder.Services.Configure<EmailOptions>(builder.Configuration.GetSection(EmailOptions.Section));
+builder.Services.AddSingleton<IEmailQueue, EmailQueue>();
+builder.Services.AddSingleton<EmailStatus>();
+builder.Services.AddSingleton<IMailTransport, SmtpMailTransport>();
+builder.Services.AddScoped<INotificationMailer, NotificationMailer>();
+builder.Services.AddHostedService<EmailSenderService>(); // sends the queued emails in the background
 
 var app = builder.Build();
 
@@ -106,6 +119,7 @@ app.UseRouting();
 
 app.UseAuthentication();
 app.UseAuthorization();
+app.UseMiddleware<MustChangePasswordMiddleware>(); // a temporary password from the Admin must be changed first
 
 app.MapStaticAssets();
 

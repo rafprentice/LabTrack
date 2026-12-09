@@ -31,13 +31,16 @@
             <p class="text-xs font-semibold uppercase tracking-wider text-royal">People</p>
             <h1 class="mt-1 text-2xl font-bold tracking-tight text-slate-900">Users</h1>
             <p class="mt-1 max-w-2xl text-sm text-slate-500">
-                Students and organizations sign up on the Register page. Students can log in right away;
+                Students and organizations sign up on the Register page (or add an organization yourself). Students can log in right away;
                 approve organizations here, keep details up to date, and deactivate accounts that should no longer log in.
             </p>
         </div>
-        <a href="@Url.Action("Export", q.ToRouteValues(page: 1))" class="lt-btn-secondary self-start md:self-auto">
-            @Icons.Render("download", "size-4") Export CSV
-        </a>
+        <div class="flex flex-wrap gap-2 self-start md:self-auto">
+            <a href="@Url.Action("Export", q.ToRouteValues(page: 1))" class="lt-btn-secondary">
+                @Icons.Render("download", "size-4") Export CSV
+            </a>
+            <a asp-action="AddOrganization" class="lt-btn-primary">@Icons.Render("plus", "size-4") Add organization</a>
+        </div>
     </section>
 
     @* ==================== KPI CARDS ==================== *@

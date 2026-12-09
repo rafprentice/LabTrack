@@ -75,4 +75,7 @@ public class RegisterInput : ProfileInput
 
     /// <summary>"I agree to return borrowed items by 9:00 PM on the borrow date."</summary>
     public bool AgreeToRules { get; set; }
+
+    /// <summary>"I have read the privacy notice and agree ..." (Data Privacy Act of 2012).</summary>
+    public bool AgreeToPrivacy { get; set; }
 }

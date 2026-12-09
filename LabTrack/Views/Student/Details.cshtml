@@ -23,6 +23,10 @@
     var cancelledBy = Model.SavedStatus == BorrowRequestStatus.Cancelled ? BorrowWorkflowRules.WhoCancelled(Model.DecisionNote) : (CancelledBy?)null;
     var canEdit = BorrowWorkflowRules.CanEdit(Model.SavedStatus, Model.BorrowDate, today, Model.DueAtUtc, nowUtc);
     var canAgain = BorrowWorkflowRules.CanRequestAgain(Model.SavedStatus);
+    var canReport = ProblemRules.CanReport(Model.SavedStatus) && Model.Problems.Count < ProblemRules.MaxPerRequest;
+    var problemError = TempData["ProblemError"] as string;
+    var problemDraft = TempData["ProblemDraft"] as string;
+    var problemItem = TempData["ProblemItem"] as string;
     var (banner, bannerCss, bannerIcon) = Model.Status switch
     {
         BorrowStatus.Overdue when Model.PartlyReturned => ($"Part is back, but {Model.OutstandingUnits} {(Model.OutstandingUnits == 1 ? "unit is" : "units are")} still out and overdue by {BorrowTimeline.LateBy(nowUtc - Model.DueAtUtc)}. Please return {(Model.OutstandingUnits == 1 ? "it" : "them")} to {Model.LaboratoryName} now.",
@@ -56,6 +60,12 @@
             <span class="inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold @badge.Css">
                 <span class="size-1.5 rounded-full @badge.Dot"></span>@Model.Status
             </span>
+            @if (BorrowSlipRules.CanPrint(Model.SavedStatus))
+            {
+                <a asp-action="Slip" asp-route-id="@Model.Id" class="ml-auto inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">
+                    @Icons.Render("printer", "size-4") Print slip
+                </a>
+            }
         </div>
         <p class="mt-1 text-sm text-slate-500">Requested @When(Model.RequestedAt) · @Model.TotalUnits @(Model.TotalUnits == 1 ? "unit" : "units") from @Model.LaboratoryName</p>
     </div>
@@ -165,6 +175,62 @@
                 <p class="mt-2 flex items-center gap-2 text-sm text-slate-600">@Icons.Render("map-pin", "size-4 text-slate-400") @(Model.LaboratoryLocation ?? "Ask the laboratory for the room")</p>
                 <p class="mt-1 flex items-center gap-2 text-sm text-slate-600">@Icons.Render("building", "size-4 text-slate-400") Managed by @(Model.OrganizationName ?? "the Admin")</p>
             </section>
+
+            @if (ProblemRules.CanReport(Model.SavedStatus) || Model.Problems.Count > 0)
+            {
+                @* ---------- Report a problem (while the items are out) ---------- *@
+                <section id="report-problem" class="lt-card scroll-mt-24 p-6" aria-labelledby="report-problem-title">
+                    <h2 id="report-problem-title" class="text-xs font-semibold uppercase tracking-wider text-slate-400">Something wrong?</h2>
+                    @if (Model.Problems.Count > 0)
+                    {
+                        <ul class="mt-3 space-y-2" data-problem-list>
+                            @foreach (var p in Model.Problems)
+                            {
+                                <li class="rounded-xl bg-amber-50 px-3.5 py-2.5 text-sm text-amber-900">
+                                    <p>@(p.ItemName is null ? "" : $"{p.ItemName}: ")@p.Message</p>
+                                    <p class="mt-0.5 text-xs text-amber-700">Sent @When(p.AtUtc)</p>
+                                </li>
+                            }
+                        </ul>
+                    }
+                    @if (canReport)
+                    {
+                        <p class="mt-2 text-sm text-slate-600">Broken, loose or not working? Tell @(Model.OrganizationName ?? "the Admin") now, so it's on record before you return it.</p>
+                        <form method="post" asp-action="ReportProblem" asp-route-id="@Model.Id" data-submit-once class="mt-4 space-y-3" novalidate>
+                            @if (problemError is not null)
+                            {
+                                <p class="rounded-xl bg-rose-50 px-3.5 py-2.5 text-sm text-rose-700" role="alert">@problemError</p>
+                            }
+                            <div>
+                                <label for="problem-item" class="lt-label">Which item?</label>
+                                <select id="problem-item" name="equipmentId" class="lt-input">
+                                    <option value="">Not sure / more than one</option>
+                                    @foreach (var i in Model.Items.Where(i => i.Outstanding > 0))
+                                    {
+                                        var id = i.EquipmentId.ToString(inv);
+                                        <option value="@id" selected="@(id == problemItem)">@i.Name</option>
+                                    }
+                                </select>
+                            </div>
+                            <div>
+                                <div class="flex items-end justify-between">
+                                    <label for="problem-message" class="lt-label">What's wrong?</label>
+                                    <span id="problem-count" class="mb-1.5 text-xs text-slate-400"></span>
+                                </div>
+                                <textarea id="problem-message" name="message" rows="3" required maxlength="@ProblemRules.MessageMaxLength"
+                                          class="lt-input resize-none" data-counter="problem-count" placeholder="e.g. The probe is loose and the reading jumps.">@problemDraft</textarea>
+                            </div>
+                            <button type="submit" data-busy-text="Sending…" class="lt-btn-secondary w-full disabled:opacity-60">
+                                @Icons.Render("alert-triangle", "size-4")<span>Tell the lab</span>
+                            </button>
+                        </form>
+                    }
+                    else if (ProblemRules.CanReport(Model.SavedStatus))
+                    {
+                        <p class="mt-3 text-xs text-slate-500">That's the most you can send here. Tell the lab in person when you return the items.</p>
+                    }
+                </section>
+            }
 
             @if (canAgain)
             {

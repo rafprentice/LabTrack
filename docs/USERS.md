@@ -2,7 +2,7 @@
 
 ## Signing up (Register page)
 
-People create their own accounts at **Register** (`/Identity/Account/Register`). The Admin can't create accounts.
+People create their own accounts at **Register** (`/Identity/Account/Register`). The Admin can also **add an organization** (below).
 
 | Account type | Asked for | Can log in |
 |---|---|---|
@@ -10,7 +10,8 @@ People create their own accounts at **Register** (`/Identity/Account/Register`).
 | **Organization** | organization name, charter code (e.g. `ORG-41`), contact number (optional) | after the **Admin approves** it |
 
 Everyone also gives an email and a password (8+ characters with upper and lower case letters, a number and a symbol)
-and agrees to return borrowed items by 9:00 PM on the borrow date.
+and agrees to return borrowed items by 9:00 PM on the borrow date, and to the **privacy notice** (`/Home/Privacy`, Data Privacy Act of 2012;
+see [SHOULD-FEATURES.md](SHOULD-FEATURES.md#privacy-notice-data-privacy-act-of-2012)).
 
 Checks: Student ID format (`26857575`), Philippine mobile number (`0917 123 4567`, `+63 917 123 4567` and similar are
 accepted and saved as `09171234567`), age 15–100, and no two accounts with the same email, Student ID, charter code or
@@ -24,10 +25,11 @@ organization name.
 | Pending (organization) | "Your organization account is waiting for the Admin's approval." |
 | Rejected | "Your registration was not approved." + the Admin's reason |
 | Deactivated | "This account has been deactivated." + the Admin's reason |
+| Temporary password (from **Add organization** or **Reset password**) | logs in, then must choose a new password at **Choose your password** (`/Settings/FirstLogin`) before opening anything else |
 
 The reason is shown only after the correct password, so nobody can check someone else's account this way.
 Five wrong passwords lock the account for 5 minutes. **Forgot password?** explains that the Admin resets it
-(LabTrack works offline, so it can't email a reset link).
+(LabTrack doesn't send password-reset emails).
 
 How it works: `Program.cs` keeps `SignIn.RequireConfirmedAccount = true` and registers `AccountStateConfirmation`,
 which tells ASP.NET Core Identity that only **Active** accounts may log in.
@@ -48,7 +50,8 @@ which tells ASP.NET Core Identity that only **Active** accounts may log in.
 | **Edit** | students and organizations | same checks as Register; the email and account type can't be changed here |
 | **Deactivate** (with optional reason) | active students and organizations (not yourself, not admins) | logged out within a minute, can't log in; history is kept. Warns if items are still out or the org manages a lab |
 | **Reactivate** | deactivated accounts | can log in again |
-| **Reset password** | students and organizations | sets a new password to give in person; logs out old sessions and unlocks a locked account |
+| **Add organization** (Users page) | new organizations | active right away, with a temporary password shown once; they choose their own at first log-in. See [SHOULD-FEATURES.md](SHOULD-FEATURES.md#add-organization) |
+| **Reset password** | students and organizations | sets a temporary password to give in person (they choose their own at their next log-in); logs out old sessions and unlocks a locked account |
 
 The dashboard's **Recent Registrations** shows pending organizations first, with Approve / Reject.
 The laboratory form's **Managed by** list shows only approved organizations (plus a lab's current one).

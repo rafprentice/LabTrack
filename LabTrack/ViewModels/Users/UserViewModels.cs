@@ -224,3 +224,22 @@ public sealed record UserActionResult(UserActionOutcome Outcome, string Message,
 {
     public static UserActionResult Missing() => new(UserActionOutcome.NotFound, "That account was not found.");
 }
+
+/// <summary>Users > Add organization: an active organization account with a temporary password.</summary>
+public class AddOrganizationForm
+{
+    [Display(Name = "Organization name")]
+    public string? OrganizationName { get; set; }
+
+    [Display(Name = "Charter code")]
+    public string? CharterCode { get; set; }
+
+    [Display(Name = "Email")]
+    public string? Email { get; set; }
+
+    [Display(Name = "Contact number")]
+    public string? PhoneNumber { get; set; }
+}
+
+/// <summary>Shown once after Add organization: the temporary password to give in person.</summary>
+public sealed record OrganizationAddedViewModel(string Id, string Name, string Email, string TemporaryPassword);

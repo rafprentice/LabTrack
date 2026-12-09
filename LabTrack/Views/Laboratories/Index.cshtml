@@ -20,7 +20,10 @@
                     : "The laboratories your organization runs.")
             </p>
         </div>
-        <a asp-action="Create" class="lt-btn-primary self-start md:self-auto">@Icons.Render("plus", "size-4") Add Laboratory</a>
+        <div class="flex flex-wrap gap-2 self-start md:self-auto">
+            <a asp-action="ClosedDays" class="lt-btn-secondary">@Icons.Render("calendar", "size-4") Closed days</a>
+            <a asp-action="Create" class="lt-btn-primary">@Icons.Render("plus", "size-4") Add Laboratory</a>
+        </div>
     </section>
 
     <div class="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
@@ -68,6 +71,10 @@
                     <div class="mt-4 space-y-1.5 text-sm text-slate-600">
                         <p class="flex items-center gap-2">@Icons.Render("map-pin", "size-4 shrink-0 text-slate-400") <span class="truncate">@(lab.Location ?? "No room set")</span></p>
                         <p class="flex items-center gap-2">@Icons.Render("building", "size-4 shrink-0 text-slate-400") <span class="truncate">@(lab.OrganizationName ?? "Admin-managed")</span></p>
+                        @if (LabTrack.Services.Inventory.LabCalendarRules.DescribeWeekdays(lab.ClosedWeekdays) is string closed)
+                        {
+                            <p class="flex items-center gap-2">@Icons.Render("calendar", "size-4 shrink-0 text-slate-400") <span class="truncate">@closed</span></p>
+                        }
                     </div>
 
                     <div class="mt-4 grid grid-cols-3 gap-2 rounded-xl bg-slate-50 p-3 text-center">

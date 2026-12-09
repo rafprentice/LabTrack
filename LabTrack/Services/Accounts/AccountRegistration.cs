@@ -42,6 +42,8 @@ public class AccountRegistration : IAccountRegistration
         var errors = AccountRules.ValidateProfile(input, today).ToList();
         if (!input.AgreeToRules)
             errors.Add(new(nameof(input.AgreeToRules), "Please agree to the borrowing rules."));
+        if (!input.AgreeToPrivacy)
+            errors.Add(new(nameof(input.AgreeToPrivacy), AccountRules.PrivacyConsentRequired));
         errors.AddRange(await AccountUniqueness.CheckAsync(_db, input, exceptUserId: null, ct));
         if (!string.IsNullOrWhiteSpace(input.Email) && await _users.FindByEmailAsync(input.Email.Trim()) is not null)
             errors.Add(new(nameof(input.Email), "An account with this email already exists."));
@@ -55,6 +57,7 @@ public class AccountRegistration : IAccountRegistration
             Email = email,
             EmailConfirmed = true, // offline app: no confirmation email
             RegisteredAt = nowUtc,
+            PrivacyConsentAt = nowUtc,
             Status = AccountRules.StateAfterSignUp(input.Kind)
         };
         AccountRules.ApplyProfile(input, user);

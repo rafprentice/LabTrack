@@ -111,9 +111,16 @@
                                 <span class="shrink-0 rounded-md bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] text-slate-600">@l.Code</span>
                             </span>
                             <span class="mt-0.5 block truncate text-xs text-slate-500">@(l.Location ?? "Room not set") · @l.ManagedBy</span>
-                            <span class="mt-1.5 block text-xs font-semibold @(l.Requestable > 0 ? "text-emerald-700" : "text-slate-400")">
-                                @(l.Items == 0 ? "No equipment yet" : l.Requestable == 0 ? "Nothing left to borrow today" : $"{l.Requestable} {(l.Requestable == 1 ? "unit" : "units")} to borrow today")
-                            </span>
+                            @if (l.ClosedToday is string closedWhy)
+                            {
+                                <span class="mt-1.5 flex items-center gap-1 text-xs font-semibold text-rose-600">@Icons.Render("lock", "size-3.5 shrink-0") <span class="truncate">Closed today · @closedWhy</span></span>
+                            }
+                            else
+                            {
+                                <span class="mt-1.5 block text-xs font-semibold @(l.Requestable > 0 ? "text-emerald-700" : "text-slate-400")">
+                                    @(l.Items == 0 ? "No equipment yet" : l.Requestable == 0 ? "Nothing left to borrow today" : $"{l.Requestable} {(l.Requestable == 1 ? "unit" : "units")} to borrow today")
+                                </span>
+                            }
                         </span>
                     </a>
                 }

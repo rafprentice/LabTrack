@@ -43,10 +43,18 @@
             </div>
             <p class="mt-1 text-sm text-slate-500">Requested @When(Model.RequestedAt) · @Model.TotalUnits @(Model.TotalUnits == 1 ? "unit" : "units") from @Model.LaboratoryName</p>
         </div>
-        <p class="flex items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-medium @(Model.CanManage ? "bg-blue-50 text-royal" : "bg-slate-100 text-slate-600")">
-            @Icons.Render("building", "size-4")
-            @(Model.CanManage ? "You handle this laboratory's requests" : $"{handler} approves and records pick-ups and returns for this lab")
-        </p>
+        <div class="flex flex-wrap items-center gap-2">
+            @if (BorrowSlipRules.CanPrint(Model.SavedStatus))
+            {
+                <a asp-action="Slip" asp-route-id="@Model.Id" class="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">
+                    @Icons.Render("printer", "size-4") Print slip
+                </a>
+            }
+            <p class="flex items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-medium @(Model.CanManage ? "bg-blue-50 text-royal" : "bg-slate-100 text-slate-600")">
+                @Icons.Render("building", "size-4")
+                @(Model.CanManage ? "You handle this laboratory's requests" : $"{handler} approves and records pick-ups and returns for this lab")
+            </p>
+        </div>
     </div>
 
     @if (Model.Status == BorrowStatus.Overdue)
@@ -132,6 +140,29 @@
                     }
                 </ul>
             </section>
+
+            @if (Model.Problems.Count > 0)
+            {
+                @* ---------- What the borrower reported while the items were out ---------- *@
+                <section class="rounded-2xl border border-amber-200 bg-amber-50 p-5" aria-labelledby="problems-title" data-problems>
+                    <h2 id="problems-title" class="flex items-center gap-2 text-sm font-bold text-amber-900">
+                        @Icons.Render("alert-triangle", "size-4") @Model.BorrowerName reported @(Model.Problems.Count == 1 ? "a problem" : $"{Model.Problems.Count} problems")
+                    </h2>
+                    <ul class="mt-3 space-y-2">
+                        @foreach (var p in Model.Problems)
+                        {
+                            <li class="rounded-xl bg-white/70 px-3.5 py-2.5 text-sm text-amber-950">
+                                <p>@if (p.ItemName is not null) { <span class="font-semibold">@p.ItemName: </span> }@p.Message</p>
+                                <p class="mt-0.5 text-xs text-amber-700">@When(p.AtUtc)</p>
+                            </li>
+                        }
+                    </ul>
+                    @if (canReturn)
+                    {
+                        <p class="mt-3 text-xs text-amber-800">Check @(Model.Problems.Count == 1 ? "it" : "these") when the items come back, and record anything damaged below.</p>
+                    }
+                </section>
+            }
 
             @if (canReturn)
             {

@@ -44,6 +44,28 @@ public class UsersController : Controller
         return vm is null ? NotFound() : View(vm);
     }
 
+    // ---------------------------------------------------------------- add organization
+
+    // GET /Users/AddOrganization
+    [HttpGet]
+    public IActionResult AddOrganization() => View(new AddOrganizationForm());
+
+    // POST: creates the account and shows its temporary password once (no redirect, so it isn't stored anywhere)
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> AddOrganization(AddOrganizationForm form, CancellationToken ct)
+    {
+        var (added, errors) = await _accounts.AddOrganizationAsync(form, ct);
+        if (added is null)
+        {
+            foreach (var e in errors)
+                ModelState.AddModelError(e.Field, e.Message);
+            return View(form);
+        }
+        Response.Headers.CacheControl = "no-store"; // the temporary password must not stay in the browser's cache
+        return View("OrganizationAdded", added);
+    }
+
     // ---------------------------------------------------------------- edit
 
     [HttpGet]

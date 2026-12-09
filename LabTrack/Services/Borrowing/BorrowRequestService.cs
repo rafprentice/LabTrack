@@ -173,6 +173,8 @@ public class BorrowRequestService : IBorrowRequestService
                 BorrowerName = (r.Borrower!.DisplayName != "" ? r.Borrower.DisplayName : r.Borrower.Email) ?? "",
                 BorrowerEmail = r.Borrower.Email,
                 BorrowerCode = r.BorrowerType == BorrowerType.Student ? r.Borrower.StudentId : r.Borrower.CharterCode,
+                BorrowerPhone = r.Borrower.PhoneNumber,
+                BorrowerCourse = r.Borrower.Course,
                 BorrowerType = r.BorrowerType,
                 LaboratoryId = r.LaboratoryId,
                 LaboratoryName = r.Laboratory!.Name,
@@ -226,6 +228,13 @@ public class BorrowRequestService : IBorrowRequestService
                 ? ReturnCheckRules.Outstanding(line.Quantity, line.ReturnedQuantity, line.DamagedQuantity, line.MissingQuantity)
                 : 0;
         }
+        details.Problems = (await _db.ProblemReports
+                .Where(x => x.BorrowRequestId == id)
+                .OrderBy(x => x.CreatedAt).ThenBy(x => x.Id)
+                .Select(x => new { x.CreatedAt, Item = x.Equipment == null ? null : x.Equipment.Name, x.Message })
+                .ToListAsync(ct))
+            .Select(x => new ProblemView(x.CreatedAt, x.Item, x.Message))
+            .ToList();
         details.Returns = (await _db.ReturnRecords
                 .Where(x => x.BorrowRequestId == id)
                 .OrderBy(x => x.RecordedAt).ThenBy(x => x.Id)

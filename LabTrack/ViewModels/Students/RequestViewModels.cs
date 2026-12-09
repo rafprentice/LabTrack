@@ -18,7 +18,11 @@ public class RequestForm
 }
 
 /// <summary>A laboratory to borrow from.</summary>
-public sealed record LabChoice(int Id, string Name, string Code, string? Location, string ManagedBy, int Items, int Requestable);
+public sealed record LabChoice(int Id, string Name, string Code, string? Location, string ManagedBy, int Items, int Requestable,
+    string? ClosedToday = null)
+{
+    public bool IsClosed => ClosedToday is not null;
+}
 
 /// <summary>One piece of equipment in the catalog, with what can still be requested today.</summary>
 public sealed record RequestableItem(

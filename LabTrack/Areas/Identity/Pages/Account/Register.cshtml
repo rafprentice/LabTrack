@@ -4,6 +4,7 @@
 @using LabTrack.Services.Accounts
 @using LabTrack.Validation
 @using LabTrack.ViewModels.Accounts
+@inject Microsoft.Extensions.Options.IOptions<PrivacyOptions> PrivacySettings
 @{
     Layout = "/Views/Shared/_AuthLayout.cshtml";
     ViewData["Title"] = "Register";
@@ -161,6 +162,23 @@
                 <span>I agree to return borrowed equipment by <strong class="font-semibold text-slate-800">9:00 PM on the borrow date</strong> and to follow each laboratory's rules.</span>
             </label>
             <span asp-validation-for="Input.AgreeToRules"></span>
+        </div>
+
+        @* Data Privacy Act of 2012 (RA 10173): say what is collected and why, and get consent *@
+        <div class="rounded-xl border border-blue-100 bg-blue-50/60 p-4">
+            <p class="flex items-center gap-2 text-sm font-semibold text-slate-800">@Icons.Render("lock", "size-4 text-royal") Your personal information</p>
+            <p class="mt-1.5 text-xs leading-relaxed text-slate-600">
+                @PrivacySettings.Value.SchoolName uses LabTrack to lend laboratory equipment. We keep the details on this form
+                (for students: name, Student ID, course, year level, birthday, address and contact number) and your borrowing history,
+                to run your account, lend equipment, remind you about returns and follow up on overdue or damaged items.
+                Only the Admin and the laboratories you borrow from see them. We don't sell or share them for anything else.
+                <a asp-controller="Home" asp-action="Privacy" asp-area="" target="_blank" rel="noopener" class="font-semibold text-royal hover:underline">Read the full privacy notice</a>.
+            </p>
+            <label class="mt-3 flex items-start gap-3 text-sm text-slate-700">
+                <input asp-for="Input.AgreeToPrivacy" class="mt-0.5 size-4 rounded border-slate-300 text-royal focus:ring-blue-200" />
+                <span>I have read the privacy notice and I agree that @PrivacySettings.Value.SchoolName may process my personal information for these purposes, under the <strong class="font-semibold text-slate-800">Data Privacy Act of 2012</strong>.</span>
+            </label>
+            <span asp-validation-for="Input.AgreeToPrivacy"></span>
         </div>
 
         <button type="submit" class="lt-btn-primary w-full py-3">Create Account</button>

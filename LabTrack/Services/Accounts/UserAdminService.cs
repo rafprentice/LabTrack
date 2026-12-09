@@ -3,6 +3,7 @@ using System.Text;
 using LabTrack.Data;
 using LabTrack.Helpers;
 using LabTrack.Models;
+using LabTrack.Services.Email;
 using LabTrack.Services.Notifications;
 using LabTrack.Services.Admin;
 using LabTrack.Services.Borrowing;
@@ -38,6 +39,12 @@ public interface IUserAdminService
     Task<ResetPasswordViewModel?> GetResetPasswordAsync(string id, CancellationToken ct = default);
     Task<UserActionResult> ResetPasswordAsync(string id, string newPassword, CancellationToken ct = default);
 
+    /// <summary>
+    /// Creates an active organization account with a temporary password (shown once to the Admin).
+    /// The organization must choose its own password at first log-in.
+    /// </summary>
+    Task<(OrganizationAddedViewModel? Added, IReadOnlyList<FieldError> Errors)> AddOrganizationAsync(AddOrganizationForm form, CancellationToken ct = default);
+
     /// <summary>"Recent Registrations" on the Admin Dashboard: pending organizations first, then newest.</summary>
     Task<PagedResult<RegistrationRowViewModel>> RecentRegistrationsAsync(AccountTypeFilter filter, int page, CancellationToken ct = default);
 }
@@ -52,10 +59,13 @@ public class UserAdminService : IUserAdminService
     private readonly UserManager<ApplicationUser> _users;
     private readonly TimeProvider _clock;
     private readonly IAdminAlerts _alerts;
+    private readonly INotificationMailer _mail;
 
-    public UserAdminService(ApplicationDbContext db, UserManager<ApplicationUser> users, TimeProvider clock, IAdminAlerts alerts)
+    public UserAdminService(ApplicationDbContext db, UserManager<ApplicationUser> users, TimeProvider clock, IAdminAlerts alerts,
+        INotificationMailer mail)
     {
         _db = db;
+        _mail = mail;
         _users = users;
         _clock = clock;
         _alerts = alerts;
@@ -418,7 +428,9 @@ public class UserAdminService : IUserAdminService
             Message = "Welcome to LabTrack! You can now log in. The Admin will assign your laboratory.",
             CreatedAt = _clock.GetUtcNow().UtcDateTime
         };
-        return await SaveStateAsync(user, AccountState.Active, null, $"Approved {name}. They can log in now.", notice, signOut: false, "approved", ct);
+        var result = await SaveStateAsync(user, AccountState.Active, null, $"Approved {name}. They can log in now.", notice, signOut: false, "approved", ct);
+        if (result.Outcome == UserActionOutcome.Done) await _mail.CopyAsync(notice, ct: ct);
+        return result;
     }
 
     public async Task<StatusChangeViewModel?> GetStatusChangeAsync(string id, bool deactivate, CancellationToken ct = default)
@@ -507,10 +519,71 @@ public class UserAdminService : IUserAdminService
         await _users.SetLockoutEndDateAsync(user, null);
         await _users.ResetAccessFailedCountAsync(user);
 
+        // The Admin knows this password: the person chooses their own at the next log-in.
+        user.MustChangePassword = true;
+        await _users.UpdateAsync(user);
+
         var name = UserDirectory.NameOf(user);
         await _alerts.NotifyAsync(NotificationType.AccountChange, "Password reset",
             who => $"{who} set a new password for {name}.", $"/Users/Details/{user.Id}", ct);
-        return new(UserActionOutcome.Done, $"New password set for {name}. Give it to them in person.");
+        return new(UserActionOutcome.Done, $"New password set for {name}. Give it to them in person; they choose their own when they log in.");
+    }
+
+    // ---------------------------------------------------------------- add organization
+
+    public async Task<(OrganizationAddedViewModel? Added, IReadOnlyList<FieldError> Errors)> AddOrganizationAsync(AddOrganizationForm form, CancellationToken ct = default)
+    {
+        var nowUtc = _clock.GetUtcNow().UtcDateTime;
+        var password = TemporaryPassword.New();
+        // Same checks as Register: name, charter code (ORG-41), contact number, no duplicates
+        var input = new RegisterInput
+        {
+            Kind = AccountKind.Organization,
+            OrganizationName = form.OrganizationName,
+            CharterCode = form.CharterCode,
+            PhoneNumber = form.PhoneNumber,
+            Email = form.Email?.Trim() ?? "",
+            Password = password,
+            ConfirmPassword = password,
+            AgreeToRules = true
+        };
+
+        var errors = AccountRules.ValidateProfile(input, DateOnly.FromDateTime(LocalTime.FromUtc(nowUtc))).ToList();
+        if (string.IsNullOrWhiteSpace(input.Email))
+            errors.Add(new(nameof(form.Email), "Enter the organization's email."));
+        else if (!new System.ComponentModel.DataAnnotations.EmailAddressAttribute().IsValid(input.Email))
+            errors.Add(new(nameof(form.Email), "Enter a valid email address."));
+        else if (await _users.FindByEmailAsync(input.Email) is not null)
+            errors.Add(new(nameof(form.Email), "An account with this email already exists."));
+        errors.AddRange(await AccountUniqueness.CheckAsync(_db, input, exceptUserId: null, ct));
+        if (errors.Count > 0) return (null, errors);
+
+        var user = new ApplicationUser
+        {
+            UserName = input.Email,
+            Email = input.Email,
+            EmailConfirmed = true,
+            RegisteredAt = nowUtc,
+            Status = AccountState.Active,       // the Admin made it: no approval needed
+            StatusChangedAt = nowUtc,
+            MustChangePassword = true           // and the privacy notice is agreed to at first log-in
+        };
+        AccountRules.ApplyProfile(input, user);
+
+        var created = await _users.CreateAsync(user, password);
+        if (!created.Succeeded)
+            return (null, created.Errors.Select(e => new FieldError("", e.Description)).ToList());
+        var added = await _users.AddToRoleAsync(user, DbSeeder.OrganizationRole);
+        if (!added.Succeeded)
+        {
+            await _users.DeleteAsync(user);
+            return (null, [new FieldError("", "The account could not be created. Please try again.")]);
+        }
+
+        var name = UserDirectory.NameOf(user);
+        await _alerts.NotifyAsync(NotificationType.NewAccount, "Organization added",
+            who => $"{who} added the organization {name} ({user.CharterCode}).", $"/Users/Details/{user.Id}", ct);
+        return (new OrganizationAddedViewModel(user.Id, name, input.Email, password), []);
     }
 
     // ---------------------------------------------------------------- dashboard

@@ -28,6 +28,15 @@ public interface IAccountSettingsService
     Task<SettingsViewModel?> GetAsync(string userId, CancellationToken ct = default);
     Task<SettingsResult> UpdateDetailsAsync(string userId, AccountDetailsForm form, CancellationToken ct = default);
     Task<SettingsResult> ChangePasswordAsync(string userId, ChangePasswordForm form, CancellationToken ct = default);
+
+    /// <summary>
+    /// First log-in with a temporary password (Admin-made account or a password reset): choose your own,
+    /// and agree to the privacy notice if not done yet.
+    /// </summary>
+    Task<SettingsResult> FinishFirstLoginAsync(string userId, FirstLoginForm form, CancellationToken ct = default);
+
+    /// <summary>Name to greet on the first log-in page, and whether the privacy notice still needs agreeing to.</summary>
+    Task<(string Name, bool NeedsPrivacy, bool MustChange)?> FirstLoginInfoAsync(string userId, CancellationToken ct = default);
 }
 
 public class AccountSettingsService : IAccountSettingsService
@@ -179,8 +188,41 @@ public class AccountSettingsService : IAccountSettingsService
                 e.Code == "PasswordMismatch" ? nameof(form.CurrentPassword) : nameof(form.NewPassword),
                 e.Code == "PasswordMismatch" ? "That is not your current password." : e.Description)).ToArray());
 
+        if (user.MustChangePassword)
+        {
+            user.MustChangePassword = false;
+            await _users.UpdateAsync(user);
+        }
         await _signIn.RefreshSignInAsync(user); // other devices are signed out; this one stays logged in
         return SettingsResult.Done("Your password was changed. Other devices were logged out.");
+    }
+
+    public async Task<(string Name, bool NeedsPrivacy, bool MustChange)?> FirstLoginInfoAsync(string userId, CancellationToken ct = default)
+    {
+        var user = await _users.FindByIdAsync(userId);
+        return user is null ? null : (UserDirectory.NameOf(user), user.PrivacyConsentAt is null, user.MustChangePassword);
+    }
+
+    public async Task<SettingsResult> FinishFirstLoginAsync(string userId, FirstLoginForm form, CancellationToken ct = default)
+    {
+        var user = await _users.FindByIdAsync(userId);
+        if (user is null) return SettingsResult.Fail(new FieldError("", "Your account was not found. Log in again."));
+        if (user.PrivacyConsentAt is null && !form.AgreeToPrivacy)
+            return SettingsResult.Fail(new FieldError(nameof(form.AgreeToPrivacy), AccountRules.PrivacyConsentRequired));
+        if (form.NewPassword == form.CurrentPassword)
+            return SettingsResult.Fail(new FieldError(nameof(form.NewPassword), "Choose a password different from the temporary one."));
+
+        var result = await _users.ChangePasswordAsync(user, form.CurrentPassword, form.NewPassword);
+        if (!result.Succeeded)
+            return SettingsResult.Fail(result.Errors.Select(e => new FieldError(
+                e.Code == "PasswordMismatch" ? nameof(form.CurrentPassword) : nameof(form.NewPassword),
+                e.Code == "PasswordMismatch" ? "That is not the temporary password the Admin gave you." : e.Description)).ToArray());
+
+        user.MustChangePassword = false;
+        user.PrivacyConsentAt ??= _clock.GetUtcNow().UtcDateTime;
+        await _users.UpdateAsync(user);
+        await _signIn.RefreshSignInAsync(user);
+        return SettingsResult.Done("Your password is set. Welcome to LabTrack!");
     }
 }
 

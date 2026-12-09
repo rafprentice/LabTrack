@@ -43,6 +43,27 @@ public class BorrowRequestsController : Controller
         return request is null ? NotFound() : View(request);
     }
 
+    // GET /BorrowRequests/Slip/12   (the lab's printable copy, with signature lines; never shows the pick-up code)
+    [HttpGet]
+    public async Task<IActionResult> Slip(int id, CancellationToken ct)
+    {
+        var request = await _requests.GetDetailsAsync(id, Scope, ct);
+        if (request is null) return NotFound();
+        if (!BorrowSlipRules.CanPrint(request.SavedStatus))
+        {
+            TempData["Flash"] = "A slip is available once the request is approved.";
+            TempData["FlashType"] = "warning";
+            return RedirectToAction(nameof(Details), new { id });
+        }
+        request.PickUpCode = null;
+        return View("BorrowSlip", new BorrowSlipViewModel
+        {
+            Request = request,
+            ForBorrower = false,
+            BackUrl = Url.Action(nameof(Details), new { id })!
+        });
+    }
+
     [HttpGet]
     public async Task<IActionResult> Export([FromQuery] BorrowRequestQuery query, CancellationToken ct)
     {

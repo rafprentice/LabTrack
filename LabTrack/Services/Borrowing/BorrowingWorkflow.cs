@@ -3,6 +3,8 @@ using LabTrack.Data;
 using LabTrack.Helpers;
 using LabTrack.Models;
 using LabTrack.Services.Accounts;
+using LabTrack.Services.Email;
+using LabTrack.Services.Inventory;
 using LabTrack.Services.Notifications;
 using LabTrack.ViewModels.Borrowing;
 using LabTrack.ViewModels.Students;
@@ -32,6 +34,9 @@ public interface IBorrowingWorkflow
     Task<(RequestReviewViewModel? Review, RequestCatalogViewModel Catalog, IReadOnlyList<FieldError> Errors)> ReviewAsync(string studentId, RequestForm form, CancellationToken ct = default);
     Task<WorkflowResult> SubmitAsync(string studentId, RequestForm form, CancellationToken ct = default);
     Task<WorkflowResult> CancelAsync(string studentId, int id, CancellationToken ct = default);
+
+    /// <summary>The borrower tells the lab something is wrong with borrowed equipment (while it's out).</summary>
+    Task<WorkflowResult> ReportProblemAsync(string borrowerId, int requestId, int? equipmentId, string? message, CancellationToken ct = default);
 
     /// <summary>The form filled with one of the student's pending requests (same laboratory). Null = not theirs.</summary>
     Task<RequestCatalogViewModel?> GetEditAsync(string studentId, int id, CancellationToken ct = default);
@@ -70,12 +75,16 @@ public class BorrowingWorkflow : IBorrowingWorkflow
     private readonly TimeProvider _clock;
     private readonly BorrowingOptions _options;
     private readonly IAdminAlerts _alerts;
+    private readonly ILabCalendarService _calendar;
+    private readonly INotificationMailer _mail;
     private readonly ILogger<BorrowingWorkflow> _logger;
 
     public BorrowingWorkflow(ApplicationDbContext db, TimeProvider clock, IOptions<BorrowingOptions> options, IAdminAlerts alerts,
-                             ILogger<BorrowingWorkflow> logger)
+                             ILabCalendarService calendar, INotificationMailer mail, ILogger<BorrowingWorkflow> logger)
     {
         _db = db;
+        _mail = mail;
+        _calendar = calendar;
         _clock = clock;
         _options = options.Value;
         _alerts = alerts;
@@ -100,6 +109,7 @@ public class BorrowingWorkflow : IBorrowingWorkflow
         return rows.GroupBy(r => r.EquipmentId).ToDictionary(g => g.Key, g => g.Sum(r => r.Quantity));
     }
 
+    /// <summary>Every laboratory with what can be borrowed today, and why it's closed today (if it is).</summary>
     private async Task<List<LabChoice>> LabsAsync(Dictionary<int, int> reserved, CancellationToken ct)
     {
         var labs = await _db.Laboratories.OrderBy(l => l.Name)
@@ -110,8 +120,10 @@ public class BorrowingWorkflow : IBorrowingWorkflow
                 Stock = l.Equipment.Select(e => new { e.Id, e.AvailableQuantity, e.Condition }).ToList()
             })
             .ToListAsync(ct);
+        var closed = await _calendar.ClosedReasonsAsync(labs.Select(l => l.Id).ToList(), Today, ct);
         return labs.Select(l => new LabChoice(l.Id, l.Name, l.Code, l.Location, l.Org ?? "the Admin", l.Stock.Count,
-                l.Stock.Sum(e => BorrowWorkflowRules.Requestable(e.AvailableQuantity, reserved.GetValueOrDefault(e.Id), e.Condition))))
+                l.Stock.Sum(e => BorrowWorkflowRules.Requestable(e.AvailableQuantity, reserved.GetValueOrDefault(e.Id), e.Condition)),
+                closed.GetValueOrDefault(l.Id)))
             .ToList();
     }
 
@@ -178,9 +190,14 @@ public class BorrowingWorkflow : IBorrowingWorkflow
 
         var reserved = await ReservedTodayAsync(today, null, ct);
         var labs = await LabsAsync(reserved, ct);
-        var lab = labs.FirstOrDefault(l => l.Id == (labId ?? form?.LabId)) ?? labs.FirstOrDefault(l => l.Items > 0) ?? labs.FirstOrDefault();
+        var lab = labs.FirstOrDefault(l => l.Id == (labId ?? form?.LabId))
+                  ?? labs.FirstOrDefault(l => l.Items > 0 && !l.IsClosed) ?? labs.FirstOrDefault(l => l.Items > 0) ?? labs.FirstOrDefault();
         var items = lab is null ? [] : await ItemsAsync(lab.Id, reserved, ct);
-        var block = await BlockAsync(studentId, ct);
+        // The student's own blocks (overdue items, after the return time) first, then the laboratory being closed today
+        var block = await BlockAsync(studentId, ct)
+                    ?? (lab?.ClosedToday is string why
+                        ? ($"{lab.Name} is closed today", $"No borrowing from {lab.Name} today: {why}. Choose another laboratory, or come back on its next open day.", (int?)null)
+                        : null);
 
         // Keep only what belongs to this laboratory (switching labs starts a new request).
         var kept = new RequestForm { LabId = lab?.Id ?? 0, Purpose = form?.Purpose, EditingId = form?.EditingId };
@@ -387,6 +404,34 @@ public class BorrowingWorkflow : IBorrowingWorkflow
         return catalog;
     }
 
+    public async Task<WorkflowResult> ReportProblemAsync(string borrowerId, int requestId, int? equipmentId, string? message, CancellationToken ct = default)
+    {
+        var request = await _db.BorrowRequests.FirstOrDefaultAsync(r => r.Id == requestId && r.BorrowerId == borrowerId, ct);
+        if (request is null) return WorkflowResult.Missing();
+
+        var count = await _db.ProblemReports.CountAsync(x => x.BorrowRequestId == requestId, ct);
+        var itemIds = await _db.BorrowRequestItems.Where(i => i.BorrowRequestId == requestId).Select(i => i.EquipmentId).ToListAsync(ct);
+        var errors = ProblemRules.Validate(request.Status, count, equipmentId, itemIds, message);
+        if (errors.Count > 0) return new(false, errors[0].Message, Errors: errors);
+
+        var text = AccountRules.Tidy(message)!;
+        _db.ProblemReports.Add(new ProblemReport
+        {
+            BorrowRequestId = requestId,
+            EquipmentId = equipmentId,
+            ReportedById = borrowerId,
+            Message = text,
+            CreatedAt = NowUtc
+        });
+        request.UpdatedAt = NowUtc;
+        await _db.SaveChangesAsync(ct);
+
+        var item = equipmentId is int eq ? await _db.Equipment.Where(e => e.Id == eq).Select(e => e.Name).FirstOrDefaultAsync(ct) : null;
+        await TellLabAsync(requestId, request.LaboratoryId, $"Problem reported on {request.ReferenceNo}",
+            $"{await NameAsync(borrowerId, ct)}: {(item is null ? "" : $"{item}: ")}“{text}”", ct, NotificationType.ProblemReported);
+        return WorkflowResult.Done("Thanks. The lab was told, and it will check the equipment when you return it.", requestId);
+    }
+
     private static string Capital(string text) => text.Length == 0 ? text : char.ToUpperInvariant(text[0]) + text[1..];
 
     // ======================================================================== laboratory actions
@@ -448,10 +493,11 @@ public class BorrowingWorkflow : IBorrowingWorkflow
 
         var (labName, location, _) = await LabAsync(request.LaboratoryId, ct);
         var items = ReturnRules.DescribeItems(lines.Select(l => (l.Equipment.Name, l.Quantity)).ToList());
-        Tell(request, NotificationType.RequestUpdate, "Request approved",
+        var told = Tell(request, NotificationType.RequestUpdate, "Request approved",
             $"{request.ReferenceNo}: pick up {items} at {labName}{(location is null ? "" : $" ({location})")} today. " +
             $"Show pick-up code {ReturnCheckRules.FormatCode(request.PickUpCode)} and return everything by {ReturnLabel}.");
         await _db.SaveChangesAsync(ct);
+        await _mail.CopyAsync(told, request.PickUpCode, ct);
 
         var borrower = await NameAsync(request.BorrowerId, ct);
         await _alerts.NotifyAsync(NotificationType.RequestDecision, $"{request.ReferenceNo} approved",
@@ -481,9 +527,10 @@ public class BorrowingWorkflow : IBorrowingWorkflow
 
         var (labName, _, _) = await LabAsync(request.LaboratoryId, ct);
         var items = await ItemsTextAsync(id, ct);
-        Tell(request, NotificationType.RequestUpdate, "Request not approved",
+        var told = Tell(request, NotificationType.RequestUpdate, "Request not approved",
             $"{request.ReferenceNo} for {items} from {labName} was not approved: {reason}");
         await _db.SaveChangesAsync(ct);
+        await _mail.CopyAsync(told, ct: ct);
 
         var borrower = await NameAsync(request.BorrowerId, ct);
         await _alerts.NotifyAsync(NotificationType.RequestDecision, $"{request.ReferenceNo} rejected",
@@ -513,9 +560,10 @@ public class BorrowingWorkflow : IBorrowingWorkflow
 
         var (labName, _, _) = await LabAsync(request.LaboratoryId, ct);
         var items = await ItemsTextAsync(id, ct);
-        Tell(request, NotificationType.RequestUpdate, "Request cancelled by the lab",
+        var told = Tell(request, NotificationType.RequestUpdate, "Request cancelled by the lab",
             $"{request.ReferenceNo} for {items} from {labName} was cancelled: {note}");
         await _db.SaveChangesAsync(ct);
+        await _mail.CopyAsync(told, ct: ct);
 
         var borrower = await NameAsync(request.BorrowerId, ct);
         await _alerts.NotifyAsync(NotificationType.RequestDecision, $"{request.ReferenceNo} approval cancelled",
@@ -719,6 +767,13 @@ public class BorrowingWorkflow : IBorrowingWorkflow
             })
             .ToListAsync(ct);
 
+        // Problems the borrowers reported on items that are still out
+        var outIds = rows.Where(r => r.Status == borrowed).Select(r => r.Id).ToList();
+        var problemCounts = outIds.Count == 0
+            ? new Dictionary<int, int>()
+            : (await _db.ProblemReports.Where(p => outIds.Contains(p.BorrowRequestId)).Select(p => p.BorrowRequestId).ToListAsync(ct))
+                .GroupBy(id => id).ToDictionary(g => g.Key, g => g.Count());
+
         var cards = rows.Select(r =>
         {
             var lines = r.Status == borrowed
@@ -727,7 +782,8 @@ public class BorrowingWorkflow : IBorrowingWorkflow
                 : r.Items.Select(i => (i.Name, i.Quantity)).ToList();
             var partly = r.Status == borrowed && r.Items.Any(i => i.ReturnedQuantity + i.DamagedQuantity + i.MissingQuantity > 0);
             return (r.Status, Card: new TodayCard(r.Id, r.Borrower, r.Code, r.Lab, ReturnRules.DescribeItems(lines), lines.Sum(l => l.Quantity),
-                r.Purpose, r.RequestedAt, r.DecidedAt, r.DueAtUtc, !string.IsNullOrEmpty(r.PickUpCode), partly));
+                r.Purpose, r.RequestedAt, r.DecidedAt, r.DueAtUtc, !string.IsNullOrEmpty(r.PickUpCode), partly,
+                problemCounts.GetValueOrDefault(r.Id)));
         }).ToList();
 
         return new LabTodayViewModel
@@ -739,6 +795,8 @@ public class BorrowingWorkflow : IBorrowingWorkflow
             OutNow = cards.Where(c => c.Status == borrowed && c.Card.DueAtUtc >= nowUtc).Select(c => c.Card).ToList(),
             Overdue = cards.Where(c => c.Status == borrowed && c.Card.DueAtUtc < nowUtc).Select(c => c.Card).ToList(),
             ReturnedToday = await requests.CountAsync(r => r.Status == BorrowRequestStatus.Returned && r.ReturnedAt >= todayStartUtc, ct),
+            ClosedToday = (await _calendar.ClosedReasonsAsync(labs.Where(l => chosen is null || l.Id == chosen).Select(l => l.Id).ToList(), today, ct))
+                .Select(c => (labs.First(l => l.Id == c.Key).Name, c.Value)).ToList(),
             NowUtc = nowUtc,
             NowLocal = LocalTime.FromUtc(nowUtc),
             ReturnTimeLabel = ReturnLabel,
@@ -791,8 +849,9 @@ public class BorrowingWorkflow : IBorrowingWorkflow
     }
 
     /// <summary>A notification for the borrower about their request (saved with the request).</summary>
-    private void Tell(BorrowRequest request, NotificationType type, string title, string message) =>
-        _db.Notifications.Add(new Notification
+    private Notification Tell(BorrowRequest request, NotificationType type, string title, string message)
+    {
+        var note = new Notification
         {
             UserId = request.BorrowerId,
             Type = type,
@@ -800,23 +859,27 @@ public class BorrowingWorkflow : IBorrowingWorkflow
             Message = AlertText.Fit(message, 500),
             BorrowRequestId = request.Id,
             CreatedAt = NowUtc
-        });
+        };
+        _db.Notifications.Add(note);
+        return note;
+    }
 
     /// <summary>Tells whoever handles the laboratory: its organization, or every Admin when it has none.</summary>
-    private async Task TellLabAsync(int requestId, int labId, string title, string message, CancellationToken ct)
+    private async Task TellLabAsync(int requestId, int labId, string title, string message, CancellationToken ct,
+        NotificationType type = NotificationType.NewRequest)
     {
         try
         {
             var (_, _, orgId) = await LabAsync(labId, ct);
             if (orgId is null)
             {
-                await _alerts.NotifyAsync(NotificationType.NewRequest, title, _ => message, $"/BorrowRequests/Details/{requestId}", ct);
+                await _alerts.NotifyAsync(type, title, _ => message, $"/BorrowRequests/Details/{requestId}", ct);
                 return;
             }
             _db.Notifications.Add(new Notification
             {
                 UserId = orgId,
-                Type = NotificationType.NewRequest,
+                Type = type,
                 Title = AlertText.Fit(title, 120),
                 Message = AlertText.Fit(message, 500),
                 BorrowRequestId = requestId,

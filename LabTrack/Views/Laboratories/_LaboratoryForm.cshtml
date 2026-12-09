@@ -61,6 +61,20 @@
                     </div>
                 }
             </div>
+
+            <fieldset class="sm:col-span-3">
+                <legend class="lt-label">Closed for borrowing every <span class="font-normal text-slate-400">(optional)</span></legend>
+                <div class="flex flex-wrap gap-2">
+                    @foreach (var day in LabTrack.Services.Inventory.LabCalendarRules.WeekOrder)
+                    {
+                        <label class="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-slate-200 px-3 py-2 text-sm font-medium text-slate-600 transition-colors hover:bg-slate-50 has-[:checked]:border-royal has-[:checked]:bg-blue-50 has-[:checked]:text-royal">
+                            <input type="checkbox" name="ClosedOn" value="@day" checked="@Model.ClosedOn.Contains(day)" class="size-4 rounded border-slate-300 text-royal focus:ring-royal" />
+                            @day.ToString()[..3]
+                        </label>
+                    }
+                </div>
+                <p class="lt-hint">Students can't request equipment from this lab on these days. Holidays and other closed dates are on <a asp-action="ClosedDays" class="font-semibold text-royal hover:underline">Closed days</a>.</p>
+            </fieldset>
         </div>
 
         <div class="mt-6 flex flex-col-reverse gap-3 border-t border-slate-100 pt-5 sm:flex-row sm:justify-end">

@@ -147,6 +147,7 @@ public static class NotificationLinks
         NotificationType.RequestDecision => ("badge-check", "emerald"),
         NotificationType.NewRequest => ("inbox", "blue"),
         NotificationType.PickUpPending => ("shopping-bag", "amber"),
+        NotificationType.ProblemReported => ("alert-triangle", "amber"),
         _ => ("bell", "slate")
     };
 }

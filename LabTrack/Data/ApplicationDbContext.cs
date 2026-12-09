@@ -19,6 +19,8 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser>
     public DbSet<ReturnRecord> ReturnRecords => Set<ReturnRecord>();
     public DbSet<Notification> Notifications => Set<Notification>();
     public DbSet<ReportRun> ReportRuns => Set<ReportRun>();
+    public DbSet<ClosedDay> ClosedDays => Set<ClosedDay>();
+    public DbSet<ProblemReport> ProblemReports => Set<ProblemReport>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
@@ -192,6 +194,38 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser>
 
             run.HasIndex(r => r.GeneratedAt);
             run.HasIndex(r => r.GeneratedById);
+        });
+
+        // ---------- ClosedDay: school holidays (no laboratory) and a laboratory's own closed dates ----------
+        builder.Entity<ClosedDay>(day =>
+        {
+            day.HasOne(d => d.Laboratory)
+               .WithMany()
+               .HasForeignKey(d => d.LaboratoryId)
+               .OnDelete(DeleteBehavior.Cascade); // a deleted lab's closed dates go with it
+
+            day.HasIndex(d => new { d.Date, d.LaboratoryId });
+        });
+
+        // ---------- ProblemReport: "Something wrong?" from the borrower while the items are out ----------
+        builder.Entity<ProblemReport>(problem =>
+        {
+            problem.HasOne(p => p.BorrowRequest)
+                   .WithMany()
+                   .HasForeignKey(p => p.BorrowRequestId)
+                   .OnDelete(DeleteBehavior.Cascade);
+
+            problem.HasOne(p => p.Equipment)
+                   .WithMany()
+                   .HasForeignKey(p => p.EquipmentId)
+                   .OnDelete(DeleteBehavior.SetNull); // the report stays ("Not sure / more than one")
+
+            problem.HasOne(p => p.ReportedBy)
+                   .WithMany()
+                   .HasForeignKey(p => p.ReportedById)
+                   .OnDelete(DeleteBehavior.Restrict); // keep history, like borrow requests
+
+            problem.HasIndex(p => p.BorrowRequestId);
         });
     }
 }

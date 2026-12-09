@@ -122,6 +122,9 @@ public class BorrowRequestLine
     public string BrandModel => string.Join(" ", new[] { Brand, Model }.Where(s => !string.IsNullOrWhiteSpace(s)));
 }
 
+/// <summary>A problem the borrower reported ("the probe is loose").</summary>
+public sealed record ProblemView(DateTime AtUtc, string? ItemName, string Message);
+
 /// <summary>One "items came back" entry recorded by the lab.</summary>
 public sealed record ReturnRecordView(DateTime AtUtc, string? ByName, int Good, int Damaged, int Missing, string Summary, string? Note);
 
@@ -148,6 +151,8 @@ public class BorrowRequestDetailsViewModel
     public string BorrowerName { get; set; } = string.Empty;
     public string? BorrowerEmail { get; set; }
     public string? BorrowerCode { get; set; }
+    public string? BorrowerPhone { get; set; }
+    public string? BorrowerCourse { get; set; }
     public BorrowerType BorrowerType { get; set; }
 
     public int LaboratoryId { get; set; }
@@ -167,6 +172,9 @@ public class BorrowRequestDetailsViewModel
 
     /// <summary>Each time the lab recorded items coming back, oldest first.</summary>
     public IReadOnlyList<ReturnRecordView> Returns { get; set; } = [];
+
+    /// <summary>Problems the borrower reported while the items were out, oldest first.</summary>
+    public IReadOnlyList<ProblemView> Problems { get; set; } = [];
 
     public int OutstandingUnits => Items.Sum(i => i.Outstanding);
     public bool PartlyReturned => SavedStatus == BorrowRequestStatus.Borrowed && Returns.Count > 0;
@@ -198,7 +206,7 @@ public class BorrowRequestDetailsViewModel
 /// <summary>One request on the lab's Today page.</summary>
 public sealed record TodayCard(
     int Id, string Borrower, string? BorrowerCode, string Laboratory, string ItemsText, int Units, string Purpose,
-    DateTime RequestedAtUtc, DateTime? ApprovedAtUtc, DateTime DueAtUtc, bool NeedsCode, bool PartlyReturned)
+    DateTime RequestedAtUtc, DateTime? ApprovedAtUtc, DateTime DueAtUtc, bool NeedsCode, bool PartlyReturned, int Problems = 0)
 {
     public string ReferenceNo => BorrowRequest.FormatReference(Id);
 }
@@ -216,6 +224,9 @@ public class LabTodayViewModel
     public IReadOnlyList<TodayCard> Overdue { get; set; } = [];
     public int ReturnedToday { get; set; }
 
+    /// <summary>Laboratories (of this user's) closed today, with why: no new requests come in.</summary>
+    public IReadOnlyList<(string Laboratory, string Reason)> ClosedToday { get; set; } = [];
+
     public DateTime NowLocal { get; set; }
     public DateTime NowUtc { get; set; }
     public string ReturnTimeLabel { get; set; } = "9:00 PM";
@@ -225,3 +236,14 @@ public class LabTodayViewModel
 
 /// <summary>A laboratory in the Today filter.</summary>
 public sealed record LabOption(int Id, string Name);
+
+/// <summary>The printable borrow slip (the student's copy or the lab's copy).</summary>
+public sealed class BorrowSlipViewModel
+{
+    public required BorrowRequestDetailsViewModel Request { get; init; }
+
+    /// <summary>The borrower's copy (may show the pick-up code) or the lab's copy (never does).</summary>
+    public bool ForBorrower { get; init; }
+    public bool ShowCode { get; init; }
+    public required string BackUrl { get; init; }
+}

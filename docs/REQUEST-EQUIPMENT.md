@@ -8,7 +8,7 @@ Students request equipment from the Student portal. The laboratory that lends it
 
 Open it from **Request Equipment** in the sidebar, or the big **Request Equipment** button on the dashboard (`/Student/Request`).
 
-1. **Choose a laboratory.** Each lab card shows its room, who approves (its organization, or the Admin), and how many units can still be borrowed today. One request is for one laboratory; switching labs asks before clearing the items you picked.
+1. **Choose a laboratory.** Each lab card shows its room, who approves (its organization, or the Admin), and how many units can still be borrowed today. A lab that's closed today shows **Closed today · reason** and can't be requested from (see [SHOULD-FEATURES.md](SHOULD-FEATURES.md#closed-days)). One request is for one laboratory; switching labs asks before clearing the items you picked.
 2. **Pick items.** Each item shows its category, condition and how many are **left today** ("Only 2 left today" in amber when 1 or 2 are left). Use **−** / **+** (0 to 5, or fewer if fewer are left). **Details** (or the photo) opens a pop-up with the photo, brand and model, condition, description and what's left, with **Add 1**. Search and the category filter narrow the list. Damaged or under-maintenance items can't be borrowed.
    ![Item details](screenshots/request-item-details.png)
 3. **Your request.** The summary lists the picked items, the number of items and units, and asks what the items are for (required, up to 300 characters). On phones and tablets, a bar at the bottom shows the count and jumps to the summary.
@@ -18,6 +18,7 @@ After sending, the request page opens with "Waiting for … to approve your requ
 
 - **Edit request** while it's pending (today, before 9:00 PM): change items, quantities and purpose. The laboratory stays the same, and it gets a "BR-00077 was changed" notification. Once the lab approves or rejects, editing closes.
 - **Cancel request** until the items are picked up.
+- **Print slip** once approved, and **Something wrong?** while the items are out (see [SHOULD-FEATURES.md](SHOULD-FEATURES.md)).
 - **Request again** on a finished request (returned, not approved or cancelled), also from **Again** in My Requests: a new request for today with the same laboratory, items and purpose. Quantities are lowered to what's left today, and the page says what changed ("Projector lowered to ×1").
 
 | Rule | Value | Where |
@@ -28,6 +29,7 @@ After sending, the request page opens with "Waiting for … to approve your requ
 | Borrow date | today only, return by 9:00 PM | `BorrowRules.DueAtUtc` |
 | Requests close | at **9:00 PM** ("Requests reopen tomorrow") | `BorrowWorkflowRules.IsOpen` |
 | Overdue items | no new requests until they are returned ("Return BR-00067 first") | `BorrowingWorkflow` |
+| Closed days | no requests from a lab on its weekly closed days, school holidays or its own closed dates | `LabCalendarRules.ClosedReason` |
 | Edit | pending, for today, before 9:00 PM, same laboratory | `BorrowWorkflowRules.CanEdit` |
 | "Only 2 left today" | 1 or 2 left | `BorrowWorkflowRules.IsLowStock` |
 | Left today | units on the shelf minus units approved for today and not picked up yet | `BorrowWorkflowRules.Requestable` |

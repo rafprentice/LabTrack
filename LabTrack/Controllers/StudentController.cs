@@ -1,6 +1,8 @@
+using LabTrack.Helpers;
 using LabTrack.Services;
 using LabTrack.Services.Borrowing;
 using LabTrack.Services.Students;
+using LabTrack.ViewModels.Borrowing;
 using LabTrack.ViewModels.Students;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -73,6 +75,46 @@ public class StudentController : Controller
         if (result.NotFound) return NotFound();
         Flash(result);
         return RedirectToAction(nameof(Details), new { id });
+    }
+
+    // POST /Student/Requests/12/Problem   (equipmentId, message): something is wrong with a borrowed item
+    [HttpPost("Student/Requests/{id:int}/Problem")]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> ReportProblem(int id, int? equipmentId, string? message, CancellationToken ct)
+    {
+        var result = await _workflow.ReportProblemAsync(UserId, id, equipmentId, message, ct);
+        if (result.NotFound) return NotFound();
+        // Done, or it can't be reported any more (returned meanwhile, too many reports): the reason at the top
+        if (result.Ok || result.Errors is not { Count: > 0 } || result.Errors.All(e => e.Field == string.Empty))
+        {
+            Flash(result);
+            return RedirectToAction(nameof(Details), new { id });
+        }
+        // A field problem: keep what they typed and show the reason next to the form
+        TempData["ProblemError"] = result.Message;
+        TempData["ProblemDraft"] = message;
+        TempData["ProblemItem"] = equipmentId?.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        return RedirectToAction(nameof(Details), null, new { id }, "report-problem");
+    }
+
+    // GET /Student/Requests/12/Slip   (printable; "Save as PDF" in the print window makes the PDF)
+    [HttpGet("Student/Requests/{id:int}/Slip")]
+    public async Task<IActionResult> Slip(int id, CancellationToken ct)
+    {
+        var request = await _requests.GetDetailsForBorrowerAsync(id, UserId, ct);
+        if (request is null) return NotFound();
+        if (!BorrowSlipRules.CanPrint(request.SavedStatus)) return BackToRequest(id, "A slip is available once the lab approves the request.");
+
+        var nowUtc = LocalTime.ToUtc(request.NowLocal);
+        var canPickUp = BorrowWorkflowRules.CanPickUp(request.SavedStatus, request.BorrowDate, DateOnly.FromDateTime(request.NowLocal), request.DueAtUtc, nowUtc);
+        Response.Headers.CacheControl = "no-store";
+        return View("BorrowSlip", new BorrowSlipViewModel
+        {
+            Request = request,
+            ForBorrower = true,
+            ShowCode = BorrowSlipRules.ShowCode(true, request.PickUpCode, canPickUp),
+            BackUrl = Url.Action(nameof(Details), new { id })!
+        });
     }
 
     // ------------------------------------------------------------ Request Equipment

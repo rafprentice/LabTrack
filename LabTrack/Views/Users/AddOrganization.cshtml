@@ -1,0 +1,60 @@
+@model LabTrack.ViewModels.Users.AddOrganizationForm
+@using LabTrack.Helpers
+@using LabTrack.Services.Accounts
+@*
+    Users > Add organization: the Admin creates an active organization account.
+    LabTrack makes a temporary password (shown once on the next page); the organization chooses its own at first log-in.
+*@
+@{
+    Layout = "_PortalLayout";
+    ViewData["Title"] = "Add organization";
+    ViewData["ActiveNav"] = "Users";
+}
+
+<div class="mx-auto max-w-2xl space-y-6">
+    <a asp-action="Index" class="inline-flex items-center gap-1.5 text-sm font-semibold text-royal hover:text-royal-dark">
+        @Icons.Render("arrow-left", "size-4") Back to users
+    </a>
+
+    <section class="lt-card p-6 sm:p-8">
+        <span class="flex size-12 items-center justify-center rounded-full bg-blue-50 text-royal">@Icons.Render("building", "size-6")</span>
+        <h1 class="mt-4 text-xl font-bold tracking-tight text-slate-900">Add an organization</h1>
+        <p class="mt-2 text-sm text-slate-500">
+            The account is active right away. LabTrack makes a temporary password that you give to the organization in person;
+            they choose their own password when they first log in. Then assign their laboratory in Equipment → Laboratories.
+        </p>
+
+        <form asp-action="AddOrganization" method="post" class="mt-6 grid grid-cols-1 gap-5 sm:grid-cols-2" novalidate autocomplete="off" data-submit-once>
+            <div asp-validation-summary="ModelOnly" class="sm:col-span-2"></div>
+            <div class="sm:col-span-2">
+                <label asp-for="OrganizationName" class="lt-label"></label>
+                <input asp-for="OrganizationName" class="lt-input" placeholder="e.g. Physics Society" maxlength="150" required />
+                <span asp-validation-for="OrganizationName"></span>
+            </div>
+            <div>
+                <label asp-for="CharterCode" class="lt-label"></label>
+                <input asp-for="CharterCode" class="lt-input font-mono uppercase" placeholder="@AccountRules.CharterCodeExample" maxlength="20" required />
+                <span asp-validation-for="CharterCode"></span>
+            </div>
+            <div>
+                <label asp-for="PhoneNumber" class="lt-label">Contact number <span class="font-normal text-slate-400">(optional)</span></label>
+                <input asp-for="PhoneNumber" class="lt-input" placeholder="0917 123 4567" maxlength="20" inputmode="tel" />
+                <span asp-validation-for="PhoneNumber"></span>
+            </div>
+            <div class="sm:col-span-2">
+                <label asp-for="Email" class="lt-label"></label>
+                <input asp-for="Email" type="email" class="lt-input" placeholder="e.g. physics.society@school.edu.ph" maxlength="256" required />
+                <span asp-validation-for="Email"></span>
+                <p class="lt-hint">They log in with this email.</p>
+            </div>
+            <div class="flex flex-col-reverse gap-3 sm:col-span-2 sm:flex-row sm:justify-end">
+                <a asp-action="Index" class="lt-btn-secondary">Cancel</a>
+                <button type="submit" class="lt-btn-primary" data-busy-text="Adding…">@Icons.Render("plus", "size-4")<span>Add organization</span></button>
+            </div>
+        </form>
+    </section>
+</div>
+
+@section Scripts {
+    <script src="~/js/inventory.js" asp-append-version="true"></script>
+}

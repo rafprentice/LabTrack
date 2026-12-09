@@ -45,6 +45,10 @@ public static class BorrowTimeline
         foreach (var f in r.FollowUps)
             steps.Add(new("Reminder sent again", f.SenderName is null ? "Sent by hand" : $"by {f.SenderName}", LocalTime.FromUtc(f.SentAtUtc), "send", "rose"));
 
+        foreach (var problem in r.Problems)
+            steps.Add(new("Problem reported", problem.ItemName is null ? $"“{problem.Message}”" : $"{problem.ItemName}: “{problem.Message}”",
+                LocalTime.FromUtc(problem.AtUtc), "alert-triangle", "amber"));
+
         // Returns recorded in parts: each earlier entry is "Partly returned"; the last one closes the request.
         var finalRecord = r.ReturnedAt is not null && r.Returns.Count > 0 ? r.Returns[^1] : null;
         foreach (var record in r.Returns.Where(x => !ReferenceEquals(x, finalRecord)))

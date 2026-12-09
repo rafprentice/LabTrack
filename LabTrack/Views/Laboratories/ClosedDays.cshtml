@@ -1,0 +1,152 @@
+@model LabTrack.ViewModels.Inventory.ClosedDaysViewModel
+@using System.Globalization
+@using LabTrack.Helpers
+@*
+    Closed days: school holidays (the Admin; every laboratory is closed) and each laboratory's own closed dates.
+    Weekly closed days (e.g. every Sunday) are set on each laboratory's Edit page.
+    Students can't request equipment from a laboratory on a closed day.
+*@
+@{
+    Layout = "_PortalLayout";
+    ViewData["Title"] = "Closed days";
+    ViewData["ActiveNav"] = "Equipment";
+    var inv = CultureInfo.InvariantCulture;
+    string Day(DateOnly d) => d == Model.Today ? $"Today, {d.ToString("MMM d", inv)}" : d.ToString("ddd, MMM d, yyyy", inv);
+    var errors = ViewData.ModelState.Where(m => m.Value?.Errors.Count > 0).ToDictionary(m => m.Key, m => m.Value!.Errors[0].ErrorMessage);
+    string? ErrorFor(string key) => errors.GetValueOrDefault(key);
+    var canAdd = Model.IsAdmin || Model.Labs.Count > 0;
+}
+
+<div class="mx-auto max-w-[1100px] space-y-6">
+
+    <a asp-action="Index" class="inline-flex items-center gap-1.5 text-sm font-semibold text-royal hover:text-royal-dark">@Icons.Render("arrow-left", "size-4") Back to laboratories</a>
+
+    <section class="lt-card p-6">
+        <p class="text-xs font-semibold uppercase tracking-wider text-royal">Inventory</p>
+        <h1 class="mt-1 text-2xl font-bold tracking-tight text-slate-900">Closed days</h1>
+        <p class="mt-1 max-w-3xl text-sm text-slate-500">
+            On a closed day students can't request equipment from that laboratory. School holidays close every laboratory@(Model.IsAdmin ? "" : " (the Admin sets them)").
+            Days a lab is closed every week, like Sundays, are set on the laboratory's Edit page.
+        </p>
+    </section>
+
+    <div class="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start">
+        <div class="space-y-6">
+            @* ---------- school holidays ---------- *@
+            <section class="lt-card overflow-hidden" aria-labelledby="school-title">
+                <div class="flex items-center justify-between gap-3 p-6 pb-4">
+                    <div>
+                        <h2 id="school-title" class="text-base font-bold text-slate-900">School holidays</h2>
+                        <p class="text-xs text-slate-500">Every laboratory is closed.</p>
+                    </div>
+                    <span class="flex size-9 items-center justify-center rounded-xl bg-rose-50 text-rose-600">@Icons.Render("calendar", "size-4")</span>
+                </div>
+                @if (Model.SchoolHolidays.Count == 0)
+                {
+                    <p class="border-t border-slate-100 px-6 py-6 text-center text-sm text-slate-500">No upcoming school holidays.</p>
+                }
+                else
+                {
+                    <ul class="divide-y divide-slate-100 border-t border-slate-100">
+                        @foreach (var d in Model.SchoolHolidays)
+                        {
+                            <li class="flex items-center justify-between gap-3 px-6 py-3">
+                                <div>
+                                    <p class="text-sm font-semibold text-slate-900">@d.Reason</p>
+                                    <p class="text-xs text-slate-500">@Day(d.Date)</p>
+                                </div>
+                                @if (d.CanRemove)
+                                {
+                                    <form method="post" asp-action="RemoveClosedDay" asp-route-id="@d.Id" data-submit-once>
+                                        <button type="submit" class="rounded-lg px-2.5 py-1.5 text-xs font-semibold text-rose-600 hover:bg-rose-50" data-busy-text="Removing…" aria-label="Remove @d.Reason"><span>Remove</span></button>
+                                    </form>
+                                }
+                            </li>
+                        }
+                    </ul>
+                }
+            </section>
+
+            @* ---------- each laboratory ---------- *@
+            @foreach (var lab in Model.Labs)
+            {
+                <section class="lt-card overflow-hidden" aria-label="@lab.Name">
+                    <div class="flex items-start justify-between gap-3 p-6 pb-4">
+                        <div>
+                            <h2 class="text-base font-bold text-slate-900">@lab.Name</h2>
+                            <p class="text-xs text-slate-500">@(lab.WeeklyText ?? "Open every day of the week")</p>
+                        </div>
+                        <a asp-action="Edit" asp-route-id="@lab.Id" class="shrink-0 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-royal hover:bg-blue-50">Weekly days</a>
+                    </div>
+                    @if (lab.Dates.Count == 0)
+                    {
+                        <p class="border-t border-slate-100 px-6 py-5 text-center text-sm text-slate-500">No other closed dates coming up.</p>
+                    }
+                    else
+                    {
+                        <ul class="divide-y divide-slate-100 border-t border-slate-100">
+                            @foreach (var d in lab.Dates)
+                            {
+                                <li class="flex items-center justify-between gap-3 px-6 py-3">
+                                    <div>
+                                        <p class="text-sm font-semibold text-slate-900">@d.Reason</p>
+                                        <p class="text-xs text-slate-500">@Day(d.Date)</p>
+                                    </div>
+                                    <form method="post" asp-action="RemoveClosedDay" asp-route-id="@d.Id" data-submit-once>
+                                        <button type="submit" class="rounded-lg px-2.5 py-1.5 text-xs font-semibold text-rose-600 hover:bg-rose-50" data-busy-text="Removing…" aria-label="Remove @d.Reason"><span>Remove</span></button>
+                                    </form>
+                                </li>
+                            }
+                        </ul>
+                    }
+                </section>
+            }
+        </div>
+
+        @* ---------- add ---------- *@
+        @if (canAdd)
+        {
+            <aside class="lt-card p-6 lg:sticky lg:top-24" aria-labelledby="add-title">
+                <h2 id="add-title" class="text-base font-bold text-slate-900">Add a closed day</h2>
+                @if (ErrorFor("") is string general)
+                {
+                    <p class="mt-3 rounded-xl bg-rose-50 px-3 py-2 text-sm text-rose-700" role="alert">@general</p>
+                }
+                <form method="post" asp-action="AddClosedDay" data-submit-once class="mt-4 space-y-4">
+                    <div>
+                        <label for="closed-lab" class="lt-label">Closed</label>
+                        <select id="closed-lab" name="Form.LaboratoryId" class="lt-input">
+                            @if (Model.IsAdmin)
+                            {
+                                <option value="" selected="@(Model.Form.LaboratoryId is null)">Every laboratory (school holiday)</option>
+                            }
+                            @foreach (var lab in Model.Labs)
+                            {
+                                <option value="@lab.Id" selected="@(Model.Form.LaboratoryId == lab.Id)">@lab.Name only</option>
+                            }
+                        </select>
+                        @if (ErrorFor("Form.LaboratoryId") is string labError) { <p class="mt-1 text-xs font-medium text-rose-600">@labError</p> }
+                    </div>
+                    <div>
+                        <label for="closed-date" class="lt-label">Date</label>
+                        <input id="closed-date" type="date" name="Form.Date" value="@Model.Form.Date?.ToString("yyyy-MM-dd", inv)"
+                               min="@Model.Today.ToString("yyyy-MM-dd", inv)" required class="lt-input" />
+                        @if (ErrorFor("Form.Date") is string dateError) { <p class="mt-1 text-xs font-medium text-rose-600">@dateError</p> }
+                    </div>
+                    <div>
+                        <label for="closed-reason" class="lt-label">Reason</label>
+                        <input id="closed-reason" name="Form.Reason" value="@Model.Form.Reason" maxlength="@LabTrack.Services.Inventory.LabCalendarRules.ReasonMaxLength" required
+                               placeholder="e.g. Rizal Day, Inventory count" class="lt-input" />
+                        @if (ErrorFor("Form.Reason") is string reasonError) { <p class="mt-1 text-xs font-medium text-rose-600">@reasonError</p> }
+                    </div>
+                    <button type="submit" class="lt-btn-primary w-full" data-busy-text="Adding…">@Icons.Render("plus", "size-4")<span>Add closed day</span></button>
+                    <p class="text-xs text-slate-500">Requests already approved for that day stay as they are.</p>
+                </form>
+            </aside>
+        }
+    </div>
+</div>
+
+@section Scripts {
+    <script src="~/js/inventory.js" asp-append-version="true"></script>
+}

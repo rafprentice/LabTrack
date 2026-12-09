@@ -30,6 +30,8 @@ Equipment is counted **by quantity**: "Digital Multimeter, 10 units, 7 available
 Units that come back damaged go to `InRepairQuantity` (set aside, not lent); units reported missing come off `TotalQuantity`.
 So **Total = Available + In repair + borrowed**. See [RETURN-CHECKS.md](RETURN-CHECKS.md).
 
+Laboratories can also be **closed for borrowing**: every week on some days (the lab's Edit page), on school holidays, or on a lab's own dates (**Closed days** on the Laboratories page). See [SHOULD-FEATURES.md](SHOULD-FEATURES.md#closed-days).
+
 ## Rules (in `Services/Inventory/EquipmentRules.cs`, unit-tested)
 
 - Quantity: 1 to 10,000. When the total is edited, borrowed and in-repair units stay as they are, and the total can't go below them.

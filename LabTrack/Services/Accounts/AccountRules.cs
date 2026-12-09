@@ -11,6 +11,9 @@ public sealed record FieldError(string Field, string Message);
 /// <summary>Account rules: what each account type must fill in, ages, year levels, approval. No database code.</summary>
 public static class AccountRules
 {
+    /// <summary>Register and first log-in: the person must agree to the privacy notice.</summary>
+    public const string PrivacyConsentRequired = "Please read the privacy notice and agree to it.";
+
     public const int MinAge = 15;
     public const int MaxAge = 100;
     public const int MinYearLevel = 1;

@@ -63,4 +63,10 @@ public class ApplicationUser : IdentityUser
 
     /// <summary>When the account signed up (UTC). Empty for accounts made before this was recorded.</summary>
     public DateTime? RegisteredAt { get; set; }
+
+    /// <summary>When the person agreed to the privacy notice (Data Privacy Act of 2012). Null for accounts made before the notice.</summary>
+    public DateTime? PrivacyConsentAt { get; set; }
+
+    /// <summary>Set for accounts the Admin created with a temporary password: they must choose their own at first log-in.</summary>
+    public bool MustChangePassword { get; set; }
 }

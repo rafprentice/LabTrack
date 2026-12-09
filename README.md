@@ -178,5 +178,6 @@ More details: docs/BORROW-REQUESTS.md
 | Student Portal | [docs/STUDENT-PORTAL.md](docs/STUDENT-PORTAL.md) |
 | Request Equipment & lab actions | [docs/REQUEST-EQUIPMENT.md](docs/REQUEST-EQUIPMENT.md) |
 | Return checks, pick-up codes, Today | [docs/RETURN-CHECKS.md](docs/RETURN-CHECKS.md) |
+| Email, Add organization, privacy notice, borrow slip, problems, closed days | [docs/SHOULD-FEATURES.md](docs/SHOULD-FEATURES.md) |
 
 ![Returns & Overdue](docs/screenshots/returns-overdue.png)

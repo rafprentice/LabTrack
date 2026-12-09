@@ -1,6 +1,92 @@
-﻿@{
-    ViewData["Title"] = "Privacy Policy";
+﻿@using LabTrack.Services.Accounts
+@inject Microsoft.Extensions.Options.IOptions<PrivacyOptions> PrivacySettings
+@*
+    Privacy notice (Republic Act No. 10173, the Data Privacy Act of 2012).
+    The school's name and contact email come from appsettings.json "Privacy".
+*@
+@{
+    Layout = "/Views/Shared/_AuthLayout.cshtml";
+    ViewData["Title"] = "Privacy Notice";
+    ViewData["AuthHeading"] = "Your data in LabTrack";
+    ViewData["AuthText"] = "What we keep, why, who sees it, and your rights under the Data Privacy Act of 2012.";
+    var school = PrivacySettings.Value.SchoolName;
+    var email = PrivacySettings.Value.ContactEmail;
 }
-<h1>@ViewData["Title"]</h1>
 
-<p>Use this page to detail your site's privacy policy.</p>
+<article class="mx-auto max-w-2xl space-y-6 text-sm leading-relaxed text-slate-700">
+    <header>
+        <h2 class="text-2xl font-bold tracking-tight text-slate-900">Privacy Notice</h2>
+        <p class="mt-1 text-slate-500">LabTrack, the laboratory equipment borrowing system of @school</p>
+    </header>
+
+    <section>
+        <h3 class="text-base font-bold text-slate-900">Who is responsible</h3>
+        <p class="mt-1">
+            @school is responsible for the personal information in LabTrack. For questions or requests about your data,
+            write to <a href="mailto:@email" class="font-semibold text-royal hover:underline">@email</a>.
+        </p>
+    </section>
+
+    <section>
+        <h3 class="text-base font-bold text-slate-900">What we collect</h3>
+        <ul class="mt-1 list-disc space-y-1 pl-5">
+            <li><span class="font-semibold">Students:</span> name, Student ID, course or program, year level, birthday (to check your age), home address, mobile number and email.</li>
+            <li><span class="font-semibold">Organizations:</span> organization name, charter code, contact number and email.</li>
+            <li><span class="font-semibold">Everyone:</span> your password (stored scrambled, nobody can read it), what you borrow, when you pick it up and return it, problems you report, and the notifications LabTrack sends you.</li>
+        </ul>
+    </section>
+
+    <section>
+        <h3 class="text-base font-bold text-slate-900">Why we use it</h3>
+        <ul class="mt-1 list-disc space-y-1 pl-5">
+            <li>To create and run your account, and to check that you are a student or a recognized organization.</li>
+            <li>To lend you equipment: requests, approvals, pick-up codes and returns.</li>
+            <li>To remind you to return items, and to follow up on late, damaged or missing equipment.</li>
+            <li>To make reports for the school about how laboratories and equipment are used.</li>
+        </ul>
+        <p class="mt-2">We don't use your information for advertising, and we don't sell it.</p>
+    </section>
+
+    <section>
+        <h3 class="text-base font-bold text-slate-900">Who can see it</h3>
+        <ul class="mt-1 list-disc space-y-1 pl-5">
+            <li><span class="font-semibold">The Admin</span> of LabTrack sees all accounts and borrowing records.</li>
+            <li><span class="font-semibold">A laboratory</span> (its organization) sees the name, Student ID or charter code, email and contact number of people who borrow from it, with their requests.</li>
+            <li>When email notifications are turned on, LabTrack sends them through Gmail (Google), which delivers them to your email address.</li>
+            <li>Nobody else, unless the law requires it.</li>
+        </ul>
+    </section>
+
+    <section>
+        <h3 class="text-base font-bold text-slate-900">How long we keep it</h3>
+        <p class="mt-1">
+            While your account is active, and afterwards for as long as @school needs borrowing records (for example, to follow up on unreturned
+            equipment or for yearly reports). A deactivated account can't log in, but its borrowing history stays.
+        </p>
+    </section>
+
+    <section>
+        <h3 class="text-base font-bold text-slate-900">How we protect it</h3>
+        <p class="mt-1">
+            Only logged-in users can open LabTrack, and each person only sees what their role allows. Passwords are stored scrambled, and an account
+            locks for 5 minutes after 5 wrong passwords.
+        </p>
+    </section>
+
+    <section>
+        <h3 class="text-base font-bold text-slate-900">Your rights</h3>
+        <p class="mt-1">Under the Data Privacy Act of 2012 (Republic Act No. 10173) you have the right to:</p>
+        <ul class="mt-1 list-disc space-y-1 pl-5">
+            <li>be informed about how your data is used (this notice);</li>
+            <li>see the data we hold about you, and get a copy;</li>
+            <li>have wrong or outdated data corrected (you can change most of it in Settings);</li>
+            <li>object to the processing, or ask for your data to be blocked or deleted when it is no longer needed;</li>
+            <li>file a complaint with the National Privacy Commission (privacy.gov.ph).</li>
+        </ul>
+        <p class="mt-2">Send these requests to <a href="mailto:@email" class="font-semibold text-royal hover:underline">@email</a>.</p>
+    </section>
+
+    <footer class="border-t border-slate-200 pt-4 text-xs text-slate-500">
+        When you create an account, you agree to this notice. LabTrack records the date you agreed.
+    </footer>
+</article>

@@ -59,6 +59,8 @@ public class RegisterModel : PageModel
             AddErrors(AccountRules.ValidateProfile(Input, Today));
             if (!Input.AgreeToRules)
                 AddErrors([new(nameof(Input.AgreeToRules), "Please agree to the borrowing rules.")]);
+            if (!Input.AgreeToPrivacy)
+                AddErrors([new(nameof(Input.AgreeToPrivacy), AccountRules.PrivacyConsentRequired)]);
             return Page();
         }
 

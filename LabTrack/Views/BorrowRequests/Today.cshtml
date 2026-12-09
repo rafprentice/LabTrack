@@ -76,6 +76,14 @@
     }
     else
     {
+        @foreach (var (labName, why) in Model.ClosedToday)
+        {
+            <section class="flex items-start gap-3 rounded-2xl border border-slate-200 bg-slate-50 px-5 py-4 text-sm text-slate-700" role="status">
+                @Icons.Render("lock", "mt-0.5 size-5 shrink-0 text-slate-500")
+                <p><span class="font-semibold text-slate-900">@labName is closed today</span> (@why). Students can't send new requests; what's already approved or out still shows below.</p>
+            </section>
+        }
+
         @* ==================== COUNTS ==================== *@
         <nav class="grid grid-cols-2 gap-3 lg:grid-cols-4" aria-label="Sections">
             @foreach (var sec in sections)
@@ -151,6 +159,12 @@
                                         @if (c.PartlyReturned)
                                         {
                                             <span class="ml-1 rounded-full bg-blue-50 px-2 py-0.5 text-[11px] font-semibold text-royal">part already back</span>
+                                        }
+                                        @if (c.Problems > 0)
+                                        {
+                                            <a href="@Url.Action("Details", new { id = c.Id })" class="ml-1 inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-800 hover:bg-amber-100" data-problem-chip>
+                                                @Icons.Render("alert-triangle", "size-3") @(c.Problems == 1 ? "problem reported" : $"{c.Problems} problems reported")
+                                            </a>
                                         }
                                     </p>
                                     @if (sec.Key == "approve")

@@ -55,7 +55,8 @@ public class LaboratoryService : ILaboratoryService
                 : (l.Organization.DisplayName != "" ? l.Organization.DisplayName : l.Organization.Email),
             EquipmentTypes = l.Equipment.Count(),
             TotalUnits = l.Equipment.Sum(e => e.TotalQuantity),
-            AvailableUnits = l.Equipment.Sum(e => e.AvailableQuantity)
+            AvailableUnits = l.Equipment.Sum(e => e.AvailableQuantity),
+            ClosedWeekdays = l.ClosedWeekdays
         });
 
     public async Task<LaboratoryIndexViewModel> GetIndexAsync(string? search, UserScope scope, CancellationToken ct = default)
@@ -105,7 +106,11 @@ public class LaboratoryService : ILaboratoryService
             .FirstOrDefaultAsync(ct);
 
         if (form is not null)
+        {
+            var mask = await _db.Laboratories.Where(l => l.Id == id).Select(l => l.ClosedWeekdays).FirstOrDefaultAsync(ct);
+            form.ClosedOn = LabCalendarRules.Days(mask).ToList();
             await FillFormAsync(form, scope, ct);
+        }
 
         return form;
     }
@@ -135,6 +140,7 @@ public class LaboratoryService : ILaboratoryService
             Description = Clean(form.Description),
             // Organizations always own the labs they create; Admin picks (or leaves empty).
             OrganizationId = scope.IsAdmin ? Clean(form.OrganizationId) : scope.UserId,
+            ClosedWeekdays = LabCalendarRules.Mask(form.ClosedOn),
             CreatedAt = _clock.GetUtcNow().UtcDateTime
         };
 
@@ -157,9 +163,11 @@ public class LaboratoryService : ILaboratoryService
         var check = await ValidateAsync(form, code, scope, existingId: id, ct);
         if (check is not null) return check;
 
-        var before = (lab.Name, lab.Code, lab.Location, Org: await OrganizationNameAsync(lab.OrganizationId, ct));
+        var before = (lab.Name, lab.Code, lab.Location, Org: await OrganizationNameAsync(lab.OrganizationId, ct),
+            Closed: LabCalendarRules.DescribeWeekdays(lab.ClosedWeekdays));
 
         lab.Name = form.Name!.Trim();
+        lab.ClosedWeekdays = LabCalendarRules.Mask(form.ClosedOn);
         lab.Code = code;
         lab.Location = Clean(form.Location);
         lab.Description = Clean(form.Description);
@@ -172,6 +180,7 @@ public class LaboratoryService : ILaboratoryService
             ("name", before.Name, lab.Name),
             ("code", before.Code, lab.Code),
             ("location", before.Location, lab.Location),
+            ("closed days", before.Closed ?? "open every day", LabCalendarRules.DescribeWeekdays(lab.ClosedWeekdays) ?? "open every day"),
             ("managed by", before.Org, await OrganizationNameAsync(lab.OrganizationId, ct)));
         await _alerts.NotifyAsync(NotificationType.LaboratoryChange, "Laboratory updated",
             who => changes.Length == 0

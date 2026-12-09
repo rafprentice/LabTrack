@@ -15,6 +15,7 @@ public class LaboratoryRowViewModel
     public int EquipmentTypes { get; set; }
     public int TotalUnits { get; set; }
     public int AvailableUnits { get; set; }
+    public int ClosedWeekdays { get; set; }
 }
 
 public class LaboratoryIndexViewModel
@@ -47,6 +48,10 @@ public class LaboratoryFormViewModel
     [StringLength(500, ErrorMessage = "Description can be at most 500 characters.")]
     public string? Description { get; set; }
 
+    /// <summary>Days the lab is always closed for borrowing, e.g. Sunday.</summary>
+    [Display(Name = "Closed every")]
+    public List<DayOfWeek> ClosedOn { get; set; } = [];
+
     /// <summary>Admin only: which Organization manages the lab (empty = Admin-managed).</summary>
     [Display(Name = "Managed by")]
     public string? OrganizationId { get; set; }
@@ -57,4 +62,34 @@ public class LaboratoryFormViewModel
     [BindNever] public int EquipmentCount { get; set; }
 
     public bool IsEdit => Id.HasValue;
+}
+
+// ---------------------------------------------------------------- closed days
+
+/// <summary>A closed date shown on the Closed days page.</summary>
+public sealed record ClosedDayRow(int Id, DateOnly Date, string Reason, bool CanRemove);
+
+/// <summary>A laboratory on the Closed days page: its weekly closed days and its own upcoming closed dates.</summary>
+public sealed record ClosedDaysLab(int Id, string Name, string? WeeklyText, IReadOnlyList<ClosedDayRow> Dates);
+
+/// <summary>Add a closed date: a school holiday (LaboratoryId empty, Admin only) or one lab's date.</summary>
+public class ClosedDayForm
+{
+    public int? LaboratoryId { get; set; }
+
+    [Display(Name = "Date")]
+    public DateOnly? Date { get; set; }
+
+    [Display(Name = "Reason")]
+    public string? Reason { get; set; }
+}
+
+/// <summary>/Laboratories/ClosedDays</summary>
+public class ClosedDaysViewModel
+{
+    public bool IsAdmin { get; set; }
+    public DateOnly Today { get; set; }
+    public IReadOnlyList<ClosedDayRow> SchoolHolidays { get; set; } = [];
+    public IReadOnlyList<ClosedDaysLab> Labs { get; set; } = [];
+    public ClosedDayForm Form { get; set; } = new();
 }

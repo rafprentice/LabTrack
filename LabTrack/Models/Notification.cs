@@ -65,5 +65,6 @@ public enum NotificationType
 
     // ---- to the laboratory (its organization, or the Admin for labs without one) ----
     NewRequest,       // a student asked to borrow, changed or cancelled a request
-    PickUpPending     // 8:30 PM: an approved request is still not picked up
+    PickUpPending,    // 8:30 PM: an approved request is still not picked up
+    ProblemReported   // a borrower reported a problem with borrowed equipment
 }

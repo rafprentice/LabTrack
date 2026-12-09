@@ -70,6 +70,9 @@ namespace LabTrack.Data.Migrations
                     b.Property<DateTimeOffset?>("LockoutEnd")
                         .HasColumnType("TEXT");
 
+                    b.Property<bool>("MustChangePassword")
+                        .HasColumnType("INTEGER");
+
                     b.Property<string>("NormalizedEmail")
                         .HasMaxLength(256)
                         .HasColumnType("TEXT");
@@ -86,6 +89,9 @@ namespace LabTrack.Data.Migrations
 
                     b.Property<bool>("PhoneNumberConfirmed")
                         .HasColumnType("INTEGER");
+
+                    b.Property<DateTime?>("PrivacyConsentAt")
+                        .HasColumnType("TEXT");
 
                     b.Property<DateTime?>("RegisteredAt")
                         .HasColumnType("TEXT");
@@ -255,6 +261,35 @@ namespace LabTrack.Data.Migrations
                         });
                 });
 
+            modelBuilder.Entity("LabTrack.Models.ClosedDay", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateOnly>("Date")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("LaboratoryId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("LaboratoryId");
+
+                    b.HasIndex("Date", "LaboratoryId");
+
+                    b.ToTable("ClosedDays");
+                });
+
             modelBuilder.Entity("LabTrack.Models.Equipment", b =>
                 {
                     b.Property<int>("Id")
@@ -392,6 +427,9 @@ namespace LabTrack.Data.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("INTEGER");
 
+                    b.Property<int>("ClosedWeekdays")
+                        .HasColumnType("INTEGER");
+
                     b.Property<string>("Code")
                         .IsRequired()
                         .HasMaxLength(20)
@@ -477,6 +515,41 @@ namespace LabTrack.Data.Migrations
                     b.HasIndex("UserId", "ReadAt");
 
                     b.ToTable("Notifications");
+                });
+
+            modelBuilder.Entity("LabTrack.Models.ProblemReport", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("BorrowRequestId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("EquipmentId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Message")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ReportedById")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("BorrowRequestId");
+
+                    b.HasIndex("EquipmentId");
+
+                    b.HasIndex("ReportedById");
+
+                    b.ToTable("ProblemReports");
                 });
 
             modelBuilder.Entity("LabTrack.Models.ReportRun", b =>
@@ -755,6 +828,16 @@ namespace LabTrack.Data.Migrations
                     b.Navigation("Equipment");
                 });
 
+            modelBuilder.Entity("LabTrack.Models.ClosedDay", b =>
+                {
+                    b.HasOne("LabTrack.Models.Laboratory", "Laboratory")
+                        .WithMany()
+                        .HasForeignKey("LaboratoryId")
+                        .OnDelete(DeleteBehavior.Cascade);
+
+                    b.Navigation("Laboratory");
+                });
+
             modelBuilder.Entity("LabTrack.Models.Equipment", b =>
                 {
                     b.HasOne("LabTrack.Models.EquipmentCategory", "Category")
@@ -807,6 +890,32 @@ namespace LabTrack.Data.Migrations
                     b.Navigation("Sender");
 
                     b.Navigation("User");
+                });
+
+            modelBuilder.Entity("LabTrack.Models.ProblemReport", b =>
+                {
+                    b.HasOne("LabTrack.Models.BorrowRequest", "BorrowRequest")
+                        .WithMany()
+                        .HasForeignKey("BorrowRequestId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("LabTrack.Models.Equipment", "Equipment")
+                        .WithMany()
+                        .HasForeignKey("EquipmentId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("LabTrack.Models.ApplicationUser", "ReportedBy")
+                        .WithMany()
+                        .HasForeignKey("ReportedById")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("BorrowRequest");
+
+                    b.Navigation("Equipment");
+
+                    b.Navigation("ReportedBy");
                 });
 
             modelBuilder.Entity("LabTrack.Models.ReportRun", b =>
